@@ -8,6 +8,8 @@ This is a first test: one meadow and five nights of raising a pup. It exists to 
 
 ## Play
 
+Play it at https://blittle.github.io/bat-caller/, or run it yourself:
+
 ```sh
 tools/serve.sh
 ```
@@ -19,6 +21,12 @@ Then open http://localhost:8010/. It needs [Blood](https://blood-lang.org) 0.0.2
 ```sh
 blood test --engine native   # the rules
 NIGHT=4 node tools/balance.mjs 60    # whole nights flown by scripted bats, after a build. Add 0,5 to pick bats
+```
+
+## Publish
+
+```sh
+tools/deploy.sh   # builds, then pushes the web folder to the gh-pages branch
 ```
 
 ## Where things are
