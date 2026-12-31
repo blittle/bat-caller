@@ -7,7 +7,7 @@ const MORE_U = ["level", "owl", "perch", "strikes", "dodged", "feeds", "away", "
 export const OUT = 0, HOME = 1, SPENT = 2, DAYLIGHT = 3, CAUGHT = 4, INSIDE = 5;
 export const PERCHED = 1, DIVING = 2, LEAVING = 3, HAWK = 4, FOOLED = 5;
 export const MIDGE = 0, MOTH = 1, LOUD_SLOTS = 6;
-const SIZES = { night: 336, tree: 48, insect: 160, call: 64 };
+const SIZES = { night: 344, tree: 48, insect: 160, call: 64 };
 
 export async function loadCore(bytes) {
   const { instance } = await WebAssembly.instantiate(bytes, {});
@@ -27,7 +27,7 @@ export async function loadCore(bytes) {
     NIGHT_U.forEach((k, i) => (n[k] = u[(night >> 2) + 32 + i]));
     MORE_F.forEach((k, i) => (n[k] = f[(night >> 3) + 22 + i]));
     MORE_U.forEach((k, i) => (n[k] = u[(night >> 2) + 68 + i]));
-    [n.lockUntil, n.dodge, n.slip, n.contact] = f.subarray((night >> 3) + 38, (night >> 3) + 42);
+    [n.lockUntil, n.dodge, n.slip, n.contact, n.milk] = f.subarray((night >> 3) + 38, (night >> 3) + 43);
     return n;
   };
   return {

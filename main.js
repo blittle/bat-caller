@@ -26,7 +26,7 @@ async function open() {
   let mode = "title", linger = +recall("linger", 1) || 1, left = 0, last = 0, clock = 0;
   let was = null, look = null, told = new Set(), learned = new Set(recall("learned", "").split(",")), tipsOn = recall("tips", "1") === "1", quietNow = recall("muted", "0") === "1", sayUntil = 0, nextPup = 0, pupAt = -9, nights = 0, flashed = null, pulse = 0;
   const night = v => clamp(Math.round(+v) || 1, 1, core.lastLevel);
-  let level = night(wish.get("night") ?? recall("night", 1)), reached = Math.max(level, night(recall("furthest", 1))), nextHoot = 0, hoots = -9, nextBlip = 0, side0 = 1;
+  let level = night(wish.get("night") ?? recall("night", 1)), reached = Math.max(level, night(recall("furthest", 1))), nextHoot = 0, hoots = -9, nextBlip = 0, nextNudge = 0, side0 = 1;
 
   // ---- Steering ----
   const keys = new Set(), mouse = { x: 0, y: 0, on: false, down: false }, touch = { id: null, x0: 0, y0: 0, x: 0, y: 0, call: false };
@@ -112,7 +112,7 @@ async function open() {
     teaching = false;
     sound.start(); letGo(); mouse.on = false;
     const n = core.start(nights++ === 0 && asked ? asked : 1 + Math.floor(Math.random() * 4e9), level);
-    was = { ...n }; look = null; told = new Set(); nextPup = 12; pupAt = -9; nextHoot = 6; hoots = -9; nextBlip = 0; storm.clear();
+    was = { ...n }; look = null; told = new Set(); nextPup = 12; pupAt = -9; nextHoot = 6; hoots = -9; nextBlip = 0; nextNudge = 0; storm.clear();
     leaving = false; $("barn").className = ""; $("hud").classList.remove("nursing");
     $("need").style.left = core.mark + "%"; showFeeds(n);
     show();
@@ -137,7 +137,7 @@ async function open() {
   }
   function launch() {
     leaving = false; look = null; $("barn").className = ""; $("hud").classList.remove("nursing"); buttons(coarse);
-    nextPup = Math.max(nextPup, was.time + 8);
+    nextPup = Math.max(nextPup, was.time + 8); nextNudge = 0;
   }
   function finish(n) {
     letGo(); mode = "done"; storm.clear(); paint(n, 0, 0);
@@ -203,7 +203,9 @@ async function open() {
     if (n.strikes > was.strikes) { sound.bump(); say("Wing torn. One more kills you", 4); }
     else if (n.dodged > was.dodged) say(Math.hypot(n.homeX - n.x, n.homeZ - n.z) < 20 ? "Safe near the barn" : "It missed!", 2.5);
     if (n.owl === PERCHED && n.time > nextHoot) { nextHoot = n.time + 24; hoots = n.time; const far = Math.hypot(n.owlX - n.x, n.owlZ - n.z); sound.hoot(side(n, n.owlX, n.owlZ), clamp(1 - far / 150, 0.2, 1)); once("hoot", "An owl is watching", 4); }
-    if (n.energy >= core.mark && was.energy < core.mark) once("full" + n.feeds, "Enough milk. Fly home", 5);
+    if (n.milk && !was.milk) nextNudge = Math.min(nextNudge, n.time);
+    // The first night keeps reminding her. Later nights say it once for each feed.
+    if (n.milk && n.time >= nextNudge && n.owl !== DIVING) { nextNudge = n.level === 1 ? n.time + 14 : Infinity; say("Enough milk! Follow the blue marker home", 5); }
     if (n.time >= nextPup) {
       const far = Math.hypot(n.homeX - n.x, n.homeZ - n.z);
       nextPup = n.time + (n.time > core.length - LATE ? 4 : 8); pupAt = n.time;
@@ -277,11 +279,20 @@ async function open() {
     drawing.frame({ eye, fwd, right, up, now: flash ? clock : n.time, clock, bat, owl, breath, flash, rain: mode === "title" ? 0 : n.rain, wind: mode === "title" ? [0.3, 0.2] : [n.windX, n.windZ], cloud: mode === "title" ? 0 : n.level === 3 || n.level === 5 ? 0.5 + 0.5 * n.rain : 0, still: calm.matches, linger: mode === "title" ? 2.6 : linger, glow: mode === "title" ? 2.4 : 1, bolt: mode === "title" ? [0, 0, 0, 0] : storm.light(n.time, calm.matches), dawn: mode === "title" ? 0 : d * d * (3 - 2 * d) + 2.4 * day * day * (3 - 2 * day) });
   }
   const meter = (id, v) => { v = String(Math.round(clamp(v, 0, 100))); if ($(id).getAttribute("aria-valuenow") !== v) $(id).setAttribute("aria-valuenow", v); };
+  function guideHome(n, ready) {
+    const mark = $("home"); mark.classList.toggle("on", ready);
+    if (!ready) return;
+    const h = drawing.project(n.homeX, n.homeY, n.homeZ), wide = 1 - 100 / innerWidth;
+    const x = h.ahead ? h.x : side(n, n.homeX, n.homeZ) >= 0 ? 2 : -2, y = h.ahead ? h.y : 0, X = clamp(x, -wide, wide), Y = clamp(y, -0.35, 0.65);
+    mark.style.left = (X + 1) * 50 + "%"; mark.style.top = (1 - Y) * 50 + "%";
+    mark.classList.toggle("away", x !== X); mark.firstChild.style.transform = x < 0 ? "rotate(180deg)" : "";
+    const far = Math.round(Math.hypot(n.homeX - n.x, n.homeZ - n.z)) + " m"; if (mark.lastChild.textContent !== far) mark.lastChild.textContent = far;
+  }
   function hud(n) {
     const cost = n.charge > 0 ? core.cost(Math.max(0.1, n.charge)) : 0;
     $("energy").style.width = Math.max(0, n.energy - cost) + "%";
     $("cost").style.left = Math.max(0, n.energy - cost) + "%"; $("cost").style.width = Math.min(cost, n.energy) + "%";
-    $("energyGauge").classList.toggle("low", n.energy < 15); $("energyGauge").classList.toggle("ready", n.energy >= core.mark);
+    $("energyGauge").classList.toggle("low", n.energy < 15); $("energyGauge").classList.toggle("ready", !!n.milk);
     $("moon").style.left = Math.min(1, n.time / core.length) * 100 + "%";
     const late = n.time > core.length - LATE;
     $("sky").classList.toggle("late", late);
@@ -309,8 +320,9 @@ async function open() {
     close.style.opacity = now ? 1 : near ? 0.75 : 0; close.classList.toggle("now", now);
     $("diveButton").classList.toggle("now", now); $("diveButton").classList.toggle("tired", n.dodge < 0);
     if (clock > sayUntil) $("say").classList.remove("on");
-    const age = n.time - pupAt, pup = $("pup");
-    if (age > 2) { pup.style.opacity = 0; return; }
+    const age = n.time - pupAt, pup = $("pup"), ready = n.state === OUT && (n.milk > 0 || n.time > core.length - 15);
+    guideHome(n, ready);
+    if (age > 2 || ready) { pup.style.opacity = 0; return; }
     const h = drawing.project(n.homeX, n.homeY, n.homeZ);
     let { x, y } = h;
     if (!h.ahead) { x = side(n, n.homeX, n.homeZ) >= 0 ? 2 : -2; y = 0; }
