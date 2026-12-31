@@ -65,7 +65,7 @@ button:active { transform: scale(.95); opacity: .8; }
 #screen { position: fixed; inset: 0; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; align-items: center; padding: var(--top) var(--right) var(--bottom) var(--left-edge); text-align: center; animation: in .3s ease-out; }
 #screen nav { position: absolute; top: var(--top); right: var(--right); display: flex; gap: 10px; }
 #screen section { width: min(360px, 100%); flex: none; }
-.home { background: linear-gradient(transparent 50%, #05070db8 88%); }
+.home { background: linear-gradient(transparent 60%, #05070d99 92%); }
 .home h1 { margin: auto 0; padding: 56px 0 20px; font-size: clamp(44px, 12vw, 84px); font-weight: 750; letter-spacing: -.035em; line-height: 1; text-shadow: 0 2px 30px #000; }
 .home h2 { font-size: 20px; font-weight: 650; } .home p { margin: 2px 0 20px; color: var(--soft); }
 .loading h1 { animation: wait 1.4s ease-in-out infinite alternate; }
