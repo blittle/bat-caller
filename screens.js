@@ -57,6 +57,12 @@ const controls = touch => `<dl>${(touch
   ? [["Steer", "Drag"], ["Ping", "Tap Ping"], ["Hear farther", "Hold Ping"], ["Dodge the owl", "Tap Dive"]]
   : [["Steer", "Mouse or arrows"], ["Ping", "Space or click"], ["Hear farther", "Hold"], ["Dodge the owl", "E or right-click"], ["Mute", "M"]]).map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("")}</dl>`;
 
+const key = (...names) => names.map(n => `<kbd>${n}</kbd>`).join("");
+const lesson = touch => (touch
+  ? [[key("Drag"), "Steer"], [key("Ping"), "See, and lock onto bugs"], [`Hold ${key("Ping")}`, "Hear farther"], [key("Dive"), "Dodge owls, later on"]]
+  : [[`Mouse or ${key("←", "→")}`, "Steer"], [key("Space"), "See, and lock onto bugs"], [`Hold ${key("Space")}`, "Hear farther"], [key("E"), "Dodge owls, later on"]])
+  .map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("");
+
 /** `settings` holds sound, tips and linger, each { get, set }. */
 export function openScreens(settings, touch) {
   const screen = $("screen"), sheet = $("sheet");
@@ -93,6 +99,7 @@ export function openScreens(settings, touch) {
     const link = (url, a, b = "") => `<a class="line" href="${url}" target="_blank" rel="noopener"><span>${a}</span>${b ? `<small>${b}</small>` : ""}${ICONS.out}</a>`;
     openSheet("Real bats", `<div class="group">${Object.values(FACTS).map(([t, url]) => url ? link(url, t) : `<div class="line"><span>${t}</span></div>`).join("")}</div>
       <h3>Changed for the game</h3><div class="group"><div class="line"><span>Distances, energy and the length of the night</span></div><div class="line"><span>Calls are lowered so you can hear them</span></div><div class="line"><span>Moths only turn. Real ones also dive</span></div><div class="line"><span>The owl hoots more, to warn you</span></div></div>
+      <h3>Source code</h3><div class="group">${link("https://github.com/blittle/bat-caller", "See how it is made", "GitHub")}</div>
       <h3>Credits</h3><div class="group">${CREDITS.map(([a, b, url]) => link(url, a, b)).join("")}</div>`);
   }
 
@@ -105,6 +112,10 @@ export function openScreens(settings, touch) {
       const [name, goal] = NIGHTS[level - 1];
       show("home", `${corner}<h1>Bat caller</h1><section><div class="nights" role="group" aria-label="Night">${NIGHTS.map((_, i) => `<button data-night="${i + 1}" aria-label="Night ${i + 1}"${i + 1 === level ? ' aria-pressed="true"' : ""}${i < open ? "" : " disabled"}>${i + 1}</button>`).join("")}</div><h2>${name}</h2><p>${goal}</p><button class="main" id="go">Fly</button></section>`, { ...tools, go: play });
       for (const b of screen.querySelectorAll("[data-night]")) b.onclick = () => pick(+b.dataset.night);
+    },
+    /** Before the first night: how to fly, and what to do. */
+    guide({ start, home }) {
+      show("panel", `${corner}<section><h1>How to fly</h1><dl class="lesson">${lesson(touch)}</dl><p class="goal">Eat bugs until your energy reaches the mark. Then fly home to your pup.</p><button class="main" id="go">Start</button><button class="plain" id="leave">Home</button></section>`, { ...tools, go: start, leave: home });
     },
     pause({ resume, home }) {
       show("panel", `${corner}<section><h1>Paused</h1>${controls(touch)}<button class="main" id="go">Resume</button><button class="plain" id="leave">Home</button></section>`, { ...tools, go: resume, leave: home });
