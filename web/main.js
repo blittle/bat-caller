@@ -7,6 +7,8 @@ import { openStorm } from "./storm.js";
 import { openScreens, factFor, drops } from "./screens.js";
 import "./install.js";
 import { openPup, PUP_NIGHT } from "./pup.js";
+import { openSummer, LAST_SUMMER } from "./summer.js";
+import { LAMPS, lampAt } from "./store.js";
 
 const $ = id => document.getElementById(id);
 const DT = 1 / 60, DODGE = 0.9, PULSE = 2.4, LATE = 50;
@@ -21,7 +23,8 @@ async function open() {
   if (!reply.ok) throw new Error("bat.wasm is missing. Build it first: see README.md.");
   const core = await loadCore(await reply.arrayBuffer());
   core.start(1);
-  const drawing = openDrawing($("view"), core, photos, await chart.arrayBuffer(), await createImageBitmap(await photo.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" })), sound = openSound(), storm = openStorm(sound), trees = core.trees();
+  const drawing = openDrawing($("view"), core, photos, await chart.arrayBuffer(), await createImageBitmap(await photo.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" })), sound = openSound(), storm = openStorm(sound);
+  let trees = core.trees();
   const wish = new URLSearchParams(location.search), asked = +wish.get("seed");
   if (wish.has("debug")) { window.batCore = core; window.batStorm = storm; } // for the page check in tools
 
@@ -31,7 +34,8 @@ async function open() {
   let level = night(wish.get("night") ?? recall("night", 1)), reached = Math.max(level, night(recall("furthest", 1))), nextHoot = 0, hoots = -9, nextBlip = 0, nextNudge = 0, side0 = 1;
 
   let free = null; // the flight with the pup, on night 5
-  const playing = () => mode === "fly" || mode === "film";
+  let summer = null; // the hidden night after it
+  const playing = () => mode === "fly" || mode === "film" || mode === "rest";
 
   // ---- Steering ----
   const keys = new Set(), mouse = { x: 0, y: 0, on: false, down: false }, touch = { id: null, x0: 0, y0: 0, x: 0, y: 0, call: false };
@@ -66,7 +70,7 @@ async function open() {
   $("callButton").addEventListener("contextmenu", e => e.preventDefault());
   let leaving = false, diving = false;
   // Touch buttons. Dive is there only on the nights with an owl.
-  const buttons = on => { on = on && core.night.state !== INSIDE && !free?.filming; $("callButton").hidden = !on; $("diveButton").hidden = !on || !core.night.owl; };
+  const buttons = on => { on = on && core.night.state !== INSIDE && !free?.filming && !(summer?.over >= 0); $("callButton").hidden = !on; $("diveButton").hidden = !on || !core.night.owl; };
   $("diveButton").addEventListener("pointerdown", e => { e.preventDefault(); diving = true; });
   $("flyOut").addEventListener("click", () => (leaving = true));
   $("pauseButton").addEventListener("click", () => playing() && pause());
@@ -85,7 +89,7 @@ async function open() {
   function say(text, seconds = 5) { $("say").textContent = text; $("say").classList.add("on"); sayUntil = clock + seconds; }
   const once = (key, text, seconds) => { if (!told.has(key)) { told.add(key); say(text, seconds); } };
   // A tip teaches something once, ever. Turning tips on again in the settings starts them over.
-  const tip = (key, text, seconds = 4) => { if (tipsOn && !free && !learned.has(key) && (key === "dodge" || core.night.owl !== DIVING)) { learned.add(key); keep("learned", [...learned].join(",")); say(text, seconds); } };
+  const tip = (key, text, seconds = 4) => { if (tipsOn && !free && !summer && !learned.has(key) && (key === "dodge" || core.night.owl !== DIVING)) { learned.add(key); keep("learned", [...learned].join(",")); say(text, seconds); } };
   const hush = off => { if (off !== quietNow) sound.mute(); quietNow = off; keep("muted", off ? "1" : "0"); };
   if (quietNow) sound.mute();
   const screens = openScreens({
@@ -104,10 +108,11 @@ async function open() {
     cover(); screens.pause({ resume, home: title });
   }
   function resume() { sound.start(); show(); }
-  function show() { screens.hide(); $("hud").hidden = false; buttons(coarse); left = 0; mode = free?.filming ? "film" : "fly"; }
+  function show() { screens.hide(); $("hud").hidden = false; buttons(coarse); left = 0; mode = free?.filming ? "film" : summer?.over >= 0 ? "rest" : "fly"; }
   // Night 1 opens with the controls, once each visit.
   let taught = false, teaching = false;
   function begin() {
+    if (wish.get("ending") === "dark") { teaching = false; sound.start(); return dusk(); }
     if (level === PUP_NIGHT || wish.has("ending")) { teaching = false; sound.start(); return fly(); } // ?ending shows the end without winning
     endFlight();
     if (level === 1 && !taught) {
@@ -119,7 +124,7 @@ async function open() {
     teaching = false;
     sound.start(); letGo(); mouse.on = false;
     const n = core.start(nights++ === 0 && asked ? asked : 1 + Math.floor(Math.random() * 4e9), level);
-    was = { ...n }; look = null; told = new Set(); nextPup = 12; pupAt = -9; nextHoot = 6; hoots = -9; nextBlip = 0; nextNudge = 0; storm.clear();
+    trees = core.trees(); was = { ...n }; look = null; told = new Set(); nextPup = 12; pupAt = -9; nextHoot = 6; hoots = -9; nextBlip = 0; nextNudge = 0; storm.clear();
     leaving = false; $("barn").className = ""; $("hud").classList.remove("nursing");
     $("need").style.left = core.mark + "%"; showFeeds(n);
     show();
@@ -149,7 +154,7 @@ async function open() {
   /** Night 5: a short film, and a flight with the pup. Nothing can go wrong. */
   function fly() {
     letGo(); storm.clear();
-    was = { ...core.start(1 + Math.floor(Math.random() * 4e9), PUP_NIGHT) }; look = null; told = new Set(); leaving = false;
+    was = { ...core.start(1 + Math.floor(Math.random() * 4e9), PUP_NIGHT) }; trees = core.trees(); look = null; told = new Set(); leaving = false;
     nextPup = nextHoot = nextNudge = Infinity; pupAt = hoots = -9;
     const cry = p => sound.pup(side(core.night, p[0], p[2]), 0.7);
     free = openPup({ trees, barn: BARN, ground: core.ground, home: [was.homeX, was.homeY, was.homeZ], say, chirp: cry });
@@ -162,16 +167,37 @@ async function open() {
   }
   /** Through black, for a cut. */
   function dip() { const v = $("veil"); v.style.transition = "none"; v.classList.add("on"); void v.offsetWidth; v.style.transition = ""; v.classList.remove("on"); }
-  function endFlight() { if (!free) return; free = null; sound.hushTune(); $("hud").classList.remove("free"); $("veil").classList.remove("on"); }
+  /** The night after the end: "Fly again" leads here, and nothing else does. It looks like night 1, until it doesn't. */
+  function dusk() {
+    endFlight(); letGo(); storm.clear(); mouse.on = false; cover(); mode = "wait"; screens.hide();
+    const veil = $("veil"); veil.style.transition = "none"; veil.classList.add("on");
+    const n = core.start(1 + Math.floor(Math.random() * 4e9), LAST_SUMMER);
+    trees = core.trees(); was = { ...n }; look = null; told = new Set(); nextPup = 7; pupAt = hoots = -9; nextHoot = nextNudge = Infinity; leaving = false;
+    // Building the changed valley takes a moment, so wait until the page is black.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (mode !== "wait") return;
+      drawing.grow();
+      summer = openSummer({ say, sound, side, pond: [25, 0, 30], middle: LAMPS[2] });
+      $("barn").className = ""; $("hud").classList.remove("nursing", "free"); $("need").style.left = core.mark + "%"; showFeeds(n);
+      dip(); show(); say("A new summer. Feed your pup", 4);
+      if (wish.has("debug")) window.batSummer = () => ({ flood: summer?.flood, over: summer?.over, mode });
+    }));
+  }
+  function gone() {
+    letGo(); mode = "done"; cover(); $("veil").classList.remove("on"); $("hud").classList.remove("free"); sound.rest();
+    screens.lost({ home: title });
+  }
+  function endFlight() { if (summer) { summer = null; $("hud").classList.remove("free"); $("veil").classList.remove("on"); } if (!free) return; free = null; sound.hushTune(); $("hud").classList.remove("free"); $("veil").classList.remove("on"); }
   function flown() {
     letGo(); mode = "done"; cover();
     screens.done({
-      head: "Your pup flew!", text: "You kept it fed, and it grew strong.", label: "Fly again", next: begin, home: title,
+      head: "Your pup flew!", text: "You kept it fed, and it grew strong.", label: "Fly again", next: dusk, home: title,
       tally: [],
       fact: factFor({ turn: 0 }),
     });
   }
   function finish(n) {
+    if (summer) { letGo(); sound.bump(); $("hud").classList.add("free"); $("lock").style.opacity = 0; $("say").classList.remove("on"); summer.rest(0); buttons(false); mode = "rest"; return; }
     letGo(); mode = "done"; storm.clear(); paint(n, 0, 0);
     const needs = core.feeds(n.level), fed = n.state === HOME && n.feeds >= needs;
     let head, text, label = "Try again";
@@ -234,6 +260,7 @@ async function open() {
     if (n.strikes > was.strikes) { sound.bump(); say("Wing torn. One more kills you", 4); }
     else if (n.dodged > was.dodged) say(Math.hypot(n.homeX - n.x, n.homeZ - n.z) < 20 ? "Safe near the barn" : "It missed!", 2.5);
     if (n.owl === PERCHED && n.time > nextHoot) { nextHoot = n.time + 24; hoots = n.time; const far = Math.hypot(n.owlX - n.x, n.owlZ - n.z); sound.hoot(side(n, n.owlX, n.owlZ), clamp(1 - far / 150, 0.2, 1)); once("hoot", "An owl is watching", 4); }
+    summer?.step(n, was);
     if (n.time > 24 && n.owl !== DIVING) tip("pond", "Most bugs fly near the pond", 5);
     if (n.milk && !was.milk) nextNudge = Math.min(nextNudge, n.time);
     // The first night keeps reminding her. Later nights say it once for each feed.
@@ -252,12 +279,19 @@ async function open() {
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
   function echoes(now, eye) {
+    // In the floodlights she simply sees them.
+    const seen = new Set();
+    if (summer?.flood) for (let i = 0; i < core.maxInsects; i++) {
+      const b = core.lit(i), bright = b ? Math.min(1, lampAt([b.x, b.y, b.z], summer.flood) * 0.9) : 0; if (bright < 0.12) continue;
+      const far = Math.hypot(b.x - eye[0], b.y - eye[1], b.z - eye[2]), moth = b.kind === MOTH; seen.add(i);
+      if (i !== core.night.target - 1) drawing.insect(b.x, b.y, b.z, 2 * Math.max(moth ? 0.2 : 0.07, far * (moth ? 0.009 : 0.005)), bright, moth ? 1 : 0, 0.62 + 0.38 * Math.sin(clock * (moth ? 26 : 40) + i * 2.1), Math.sin(i * 7.7) * 0.6);
+    }
     // The one she is locked onto shows where it really is.
     const at = core.locked(), prey = core.night.target - 1;
     if (at) { const far = Math.hypot(...at.map((v, i) => v - eye[i])), moth = core.seen(prey, echo).kind === MOTH; drawing.insect(...at, 2.3 * Math.max(moth ? 0.24 : 0.1, far * (moth ? 0.015 : 0.0105)), 1, moth ? (echo.scared ? 2 : 1) : 0, 0.62 + 0.38 * Math.sin(clock * (moth ? 26 : 40)), Math.sin(prey * 7.7) * 0.6); }
     for (let i = 0; i < core.maxInsects; i++) {
       const s = core.seen(i, echo), age = now - s.at;
-      if (age < 0 || age > 9 || (at && i === prey)) continue;
+      if (age < 0 || age > 9 || seen.has(i) || (at && i === prey)) continue;
       const b = Math.min(1, 1.15 * Math.exp(-age / (s.loud > 0 ? 2.8 * linger : 1.1)));
       if (b < 0.02) continue;
       // Drawn larger than life when far off, or nobody would find them.
@@ -289,12 +323,14 @@ async function open() {
     if (free?.leaving) { const to = unit(free.at.map((v, i) => v - p[i])); to[1] = clamp(to[1] - 0.16, -0.1, 0.42); goal = unit(goal.map((v, i) => v + (to[i] - v) * free.leaving)); } // watch it go
     const k = look ? 1 - Math.exp(-dt * 6) : 1;
     look = unit(goal.map((v, i) => (look ? look[i] + (v - look[i]) * k : v)));
-    const eye = p.map((v, i) => v - look[i] * 2.05 + (i === 1 ? 0.66 : 0));
+    let eye = p.map((v, i) => v - look[i] * 2.05 + (i === 1 ? 0.66 : 0));
     eye[1] = Math.max(eye[1], Math.max(0, core.ground(eye[0], eye[2])) + 0.35);
-    const fwd = unit([look[0], look[1] - 0.09, look[2]]);
+    let fwd = unit([look[0], look[1] - 0.09, look[2]]);
+    const still = mode !== "title" && summer?.over >= 0;
+    if (still) ({ eye, fwd } = summer.shot(p, eye, fwd));
     let right = unit(cross(fwd, [0, 1, 0])), up = cross(right, fwd);
     if (mode !== "title" && !calm.matches) eye.forEach((_, i) => (eye[i] -= right[i] * n.slip * 0.065 * Math.min(innerWidth / innerHeight, 1.8))); // the view trails a dodge, less on a narrow screen
-    const roll = calm.matches ? 0 : n.turn * 0.1, c = Math.cos(roll), s = Math.sin(roll);
+    const sway = summer && !still && !calm.matches ? n.sick * 0.11 * Math.sin(clock * 1.15) : 0, roll = calm.matches || still ? 0 : n.turn * 0.1 + sway, c = Math.cos(roll), s = Math.sin(roll);
     [right, up] = [right.map((v, i) => v * c - up[i] * s), up.map((v, i) => v * c + right[i] * s)];
     let bat = null;
     if (mode !== "title") {
@@ -310,11 +346,12 @@ async function open() {
       // She works harder to climb, and half glides on the way down.
       beat += dt * (calm.matches ? 9 : 31 + 14 * n.climb); power += (clamp(1 + n.climb * 1.1, 0.4, 1.3) * (calm.matches ? 0.5 : 1) - power) * Math.min(1, dt * 5);
       bat = { at: p, dir, right: r2, up: cross(r2, dir), phase: beat, power: n.dodge > 0 ? 0.25 : power };
+      if (summer && n.energy <= 0) { bat.power *= 0.45; if (still) { const rest = clamp(summer.over / 1.2, 0, 1); bat.power *= 1 - rest; bat.open = 1 - 0.8 * rest * rest * (3 - 2 * rest); } }
     }
     if (free) { drawing.frame({ eye, fwd, right, up, now: n.time, clock, bat, pup: free.pup(), breath: breath ?? free.ring(n.time, right, up), flash: heardBoth(), rain: 0, wind: [0.2, 0.1], cloud: 0, still: calm.matches, linger: 2.6, glow: 1.7, bolt: [0, 0, 0, 0], dawn: 0.12 * free.leaving }); return; }
     // Past sunrise the light comes up fast, to well above dawn's 1.
     const d = clamp((n.time - (core.length - LATE)) / LATE, 0, 1), day = clamp((n.time - core.length + 0.5) / 2.5, 0, 1);
-    drawing.frame({ eye, fwd, right, up, now: flash ? clock : n.time, clock, bat, owl, breath, flash, rain: mode === "title" ? 0 : n.rain, wind: mode === "title" ? [0.3, 0.2] : [n.windX, n.windZ], cloud: mode === "title" ? 0 : n.level >= 4 ? 0.5 + 0.5 * n.rain : 0, still: calm.matches, linger: mode === "title" ? 2.6 : linger, glow: mode === "title" ? 2.4 : 1, bolt: mode === "title" ? [0, 0, 0, 0] : storm.light(n.time, calm.matches), dawn: mode === "title" ? 0 : d * d * (3 - 2 * d) + 2.4 * day * day * (3 - 2 * day) });
+    drawing.frame({ eye, fwd, right, up, now: flash ? clock : n.time, clock, bat, owl, breath, flash, late: mode !== "title" && !!summer, flood: mode === "title" ? 0 : summer?.flood ?? 0, rain: mode === "title" ? 0 : n.rain, wind: mode === "title" ? [0.3, 0.2] : [n.windX, n.windZ], cloud: mode === "title" ? 0 : n.level >= 4 ? 0.5 + 0.5 * n.rain : 0, still: calm.matches, linger: mode === "title" ? 2.6 : linger, glow: mode === "title" ? 2.4 : 1, bolt: mode === "title" ? [0, 0, 0, 0] : storm.light(n.time, calm.matches), dawn: mode === "title" ? 0 : d * d * (3 - 2 * d) + 2.4 * day * day * (3 - 2 * day) });
   }
   const meter = (id, v) => { v = String(Math.round(clamp(v, 0, 100))); if ($(id).getAttribute("aria-valuenow") !== v) $(id).setAttribute("aria-valuenow", v); };
   function guideHome(n, ready) {
@@ -330,12 +367,12 @@ async function open() {
     const cost = n.charge > 0 ? core.cost(Math.max(0.1, n.charge)) : 0;
     $("energy").style.width = Math.max(0, n.energy - cost) + "%";
     $("cost").style.left = Math.max(0, n.energy - cost) + "%"; $("cost").style.width = Math.min(cost, n.energy) + "%";
-    $("energyGauge").classList.toggle("low", n.energy < 15); $("energyGauge").classList.toggle("ready", !!n.milk);
+    $("energyGauge").classList.toggle("low", n.energy < 15); $("energyGauge").classList.toggle("ready", !!n.milk); $("energyGauge").classList.toggle("sick", n.sick > 0);
     $("moon").style.left = Math.min(1, n.time / core.length) * 100 + "%";
     const late = n.time > core.length - LATE;
     $("sky").classList.toggle("late", late);
     meter("energyGauge", n.energy); meter("sky", n.time / core.length * 100);
-    sound.weather(n.rain, Math.hypot(n.windX, n.windZ) / 1.5, clamp(1 - (core.length - n.time) / LATE, 0, 1), n.y);
+    sound.weather(n.rain, Math.hypot(n.windX, n.windZ) / 1.5, clamp(1 - (core.length - n.time) / LATE, 0, 1), n.y, summer ? 0.3 : 1, summer ? summer.hum(n) : 0);
     const ring = $("lock"), prey = core.locked();
     if (prey) {
       const q = drawing.project(...prey), part = clamp((n.lockUntil - n.time) / lockFor, 0, 1);
@@ -381,6 +418,10 @@ async function open() {
       const on = free.film(dt); paintFilm(); if (clock > sayUntil) $("say").classList.remove("on");
       if (free.time > free.ends - 0.35) $("veil").classList.add("on");
       if (!on) { free.cut(n); look = null; left = 0; mode = "fly"; buttons(coarse); $("veil").classList.remove("on"); }
+    } else if (mode === "rest") {
+      const now = summer.rest(dt); paint(n, 0, dt); if (clock > sayUntil) $("say").classList.remove("on");
+      if (now) $("veil").classList.add("on");
+      if (now === "done") gone();
     } else if (mode === "title") paint(n, 0, dt);
     requestAnimationFrame(frame);
   }

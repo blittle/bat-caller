@@ -86,7 +86,10 @@ pub fn ground(x: f64, z: f64) -> f64 {
     let pond = smooth((distance(cx - POND_X, cz - POND_Z) - POND_RADIUS + 5.0) / 12.0)
     h = h * pond - 1.2 * (1.0 - pond)
     let barn = smooth((distance(cx - BARN_X, cz - BARN_Z) - 12.0) / 10.0)
-    h * barn + BARN_BASE * (1.0 - barn)
+    h = h * barn + BARN_BASE * (1.0 - barn)
+    // Level ground past the pond. One summer a store stands there.
+    let yard = smooth((cz - YARD_Z + 8.0) / 8.0) * smooth((cx - YARD_LEFT + 10.0) / 10.0) * smooth((YARD_RIGHT + 10.0 - cx) / 10.0)
+    h * (1.0 - yard) + YARD_BASE * yard
 }
 
 /// The surface she flies over: ground or water.

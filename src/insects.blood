@@ -65,6 +65,10 @@ pub fn Insect.empty() -> Insect {
 
 /// Put a midge's anchor where its swarm dances now. Every midge of a swarm agrees without talking.
 fn Insect.gather(mut b: Insect, n: Night, trees: [Tree]) {
+    if is_last(n) {
+        b.circle_lamp()
+        return
+    }
     // Swarms move on one at a time, not all at once.
     let turn = std.f64.floor(n.time / SWARM_LASTS + b.swarm.to_f64() / 8.0).to_i64()
     let key = b.swarm.to_i64() * 31 + (n.seed % 1009).to_i64()
@@ -111,7 +115,7 @@ pub fn fill_air(mut n: Night, trees: [Tree], mut insects: [Insect]) {
             insects[i].kind = MOTH
             insects[i].swarm = (i % 6).to_u32()
         }
-        insects[i].arrive(mut n, trees)
+        if is_last(n) && !still_here(i) { insects[i].back = 1.0e9 } else { insects[i].arrive(mut n, trees) }
     }
 }
 
@@ -126,6 +130,17 @@ fn Insect.arrive(mut b: Insect, mut n: Night, trees: [Tree]) {
         b.y = surface(b.ax, b.az) + b.level
         b.vx = 0.0
         b.vz = 0.0
+        return
+    }
+    if is_last(n) {
+        // The light draws it out of the dark, down to where she can reach it.
+        b.circle_lamp()
+        b.x = b.ax + n.between(-7.0, 7.0)
+        b.z = b.az + n.between(-5.0, 5.0)
+        b.level = surface(b.x, b.z) + n.between(2.0, 4.0)
+        b.y = b.level + 7.0
+        b.vx = n.between(-1.5, 1.5)
+        b.vz = n.between(-1.5, 1.5)
         return
     }
     // Moths never appear right beside her, or near the barn.
@@ -179,6 +194,10 @@ pub fn Insect.live(mut b: Insect, mut n: Night, trees: [Tree]) {
         let shake = if scared { 24.0 } else { 14.0 }
         b.vx += n.between(-shake, shake) * DT
         b.vz += n.between(-shake, shake) * DT
+        if is_last(n) {
+            b.vx += (b.ax - b.x) * 0.5 * DT
+            b.vz += (b.az - b.z) * 0.5 * DT
+        }
         // Stay in the meadow.
         if distance(b.x, b.z) > 82.0 {
             b.vx -= b.x * 0.08 * DT

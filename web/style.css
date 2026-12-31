@@ -114,3 +114,8 @@ button.line { width: 100%; text-align: left; font: inherit; cursor: pointer; }
 .get { position: absolute; top: calc(env(safe-area-inset-top) + 16px); left: calc(env(safe-area-inset-left) + 16px); display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px 0 14px; border: 0; border-radius: 22px; background: var(--accent); color: #0a1020; font: inherit; font-size: 16px; font-weight: 650; }
 .get[hidden] { display: none; } .get svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } .get:active { opacity: .8; }
 .panel p + .fact { margin-top: 18px; }
+/* The hidden last night */
+#energyGauge.sick:not(.low) { color: #b9c95a; }
+.causes ul { margin: 18px 0; padding: 0; list-style: none; text-align: left; } .causes li { display: flex; gap: 14px; padding: 11px 2px; } .causes li + li { border-top: 1px solid var(--fill); }
+.causes li svg { margin-top: 2px; color: var(--accent); } .causes li b { display: block; color: var(--ink); font-weight: 650; } .causes li span { color: var(--soft); font-size: 16px; line-height: 1.35; }
+@media (max-height: 480px) { #screen section.causes { width: min(640px, calc(100% - 40px)); } .causes ul { display: flex; gap: 18px; margin: 10px 0; } .causes li { flex: 1; flex-direction: column; gap: 4px; padding: 6px 0; } .causes li + li { border: 0; } .causes li span { font-size: 15px; } }

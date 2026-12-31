@@ -14,6 +14,9 @@ export const ICONS = {
   get: svg('<path d="M12 4v11M7.5 11l4.5 4.500 4.500-4.500M5 19.500h14"/>'),
   share: svg('<path d="M12 15V3.500M8 7l4-3.800L16 7M8 10.500H5.500V20.500h13V10.500H16"/>'),
   add: svg('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.500v7M8.500 12h7"/>'),
+  lamp: svg('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900V15h7v-1.100A6 6 0 0 0 12 3z"/>'),
+  sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.500v2.500M12 19v2.500M2.500 12H5M19 12h2.500M5.300 5.300l1.800 1.800M16.900 16.900l1.800 1.800M5.300 18.700l1.800-1.800M16.900 7.100l1.800-1.800"/>'),
+  poison: svg('<path d="M10 3h4M11 3v5l-5 9.500A2.400 2.400 0 0 0 8.100 21h7.800a2.400 2.400 0 0 0 2.100-3.500L13 8V3M8 15h8"/>'),
   out: svg('<path d="M8 16 16 8M9.5 8H16v6.5"/>'),
 };
 
@@ -36,6 +39,12 @@ const FACTS = {
   pup: ["A little brown bat raises one pup a year. It flies at about three weeks.", "https://animaldiversity.org/accounts/Myotis_lucifugus"],
   nurse: ["Mothers often come home in the night to nurse."],
 };
+const HELP = ["Turn off outdoor lights at night", "Point the lights you need at the ground", "Use fewer insect poisons", "Protect ponds and streams"];
+const WHY = [
+  ["In one study, little brown bats came on 65% of dark nights, but on 14% of lit nights.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC8131776/"],
+  ["In western North America, fewer bats have young in hot, dry years.", "https://doi.org/10.1890/09-0091.1"],
+  ["In a lab, an insect poison made big brown bats shake and fly badly.", "https://doi.org/10.1007/s00244-016-0307-3"],
+];
 const CREDITS = [
   ["Milky Way", "NASA/Goddard, with ESA Gaia data", "https://svs.gsfc.nasa.gov/4851"],
   ["Stars", "Yale Bright Star Catalog", "http://tdc-www.harvard.edu/catalogs/bsc5.html"],
@@ -116,6 +125,13 @@ export function openScreens(settings, touch) {
       <h3>Credits</h3><div class="group">${CREDITS.map(([a, b, url]) => link(url, a, b)).join("")}</div>`);
   }
 
+  // The hidden last night. Its facts and sources stay here, so the "Real bats" sheet doesn't give it away.
+  function openHelp() {
+    const link = (url, a, b = "") => `<a class="line" href="${url}" target="_blank" rel="noopener"><span>${a}</span>${b ? `<small>${b}</small>` : ""}${ICONS.out}</a>`;
+    openSheet("Help real bats", `<div class="group">${HELP.map(t => `<div class="line"><span>${t}</span></div>`).join("")}${link("https://www.nps.gov/subjects/bats/conservation-at-home.htm", "More ways to help", "Park Service")}</div>
+      <h3>What we know</h3><div class="group">${WHY.map(([t, url]) => link(url, t)).join("")}</div>`);
+  }
+
   return {
     get busy() { return sheet.open; },
     hide() { screen.hidden = true; document.activeElement?.blur(); },
@@ -133,6 +149,11 @@ export function openScreens(settings, touch) {
     },
     pause({ resume, home }) {
       show("panel", `${corner}<section><h1>Paused</h1>${controls(touch)}<button class="main" id="go">Resume</button><button class="plain" id="leave">Home</button></section>`, { ...tools, go: resume, leave: home });
+    },
+    /** The end of the hidden night: one line for each cause, and a way to help. */
+    lost({ home }) {
+      const row = (icon, name, text) => `<li>${icon}<span><b>${name}</b>${text}</span></li>`;
+      show("panel", `<section class="causes"><h1>Your pup is still waiting</h1><ul>${row(ICONS.lamp, "Light at night", "Bright lights drive bats from the places where they feed.")}${row(ICONS.sun, "A hotter climate", "In dry years, water goes and fewer bats have young.")}${row(ICONS.poison, "Pesticides", "Poison kills insects, and harms the bats that eat them.")}</ul><button class="main" id="go">Try to change it</button><button class="plain" id="leave">Home</button></section>`, { go: openHelp, leave: home });
     },
     done({ head, text, tally, fact, label, next, home }) {
       show("panel", `${corner}<section><h1>${head}</h1><p>${text}</p>${tally.length ? `<ul class="tally">` : ""}${tally.map(([v, t]) => `<li><b>${v}</b>${t}</li>`).join("")}${tally.length ? "</ul>" : ""}<p class="fact">${fact}</p><button class="main" id="go">${label}</button><button class="plain" id="leave">Home</button></section>`, { ...tools, go: next, leave: home });

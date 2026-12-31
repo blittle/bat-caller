@@ -66,7 +66,7 @@ pub const MAX_CALLS: u64 = 18
 /// The first slots hold loud calls, so a burst of quiet ones never wipes them.
 pub const LOUD_SLOTS: u64 = 6
 
-/// 344 bytes: 16 f64 values, twelve u32 values, 12 f64 values, eight u32 values, then five f64 values.
+/// 360 bytes: 16 f64 values, twelve u32 values, 12 f64 values, eight u32 values, then seven f64 values.
 @repr(C)
 pub struct Night {
     x: f64
@@ -123,6 +123,8 @@ pub struct Night {
     slip: f64 // sideways speed from a dodge, to her right
     contact: f64 // seconds until a diving owl reaches her, or NO_CONTACT
     milk: f64 // 1 once her energy has reached the mark since the last feed. The flight home never takes it back.
+    poison: f64 // energy the last meals have yet to take back, on the last night
+    sick: f64 // from 0 to 1: how weak the poison has left her
 }
 
 /// 64 bytes. `reach` is 0 in an unused slot.
@@ -148,7 +150,7 @@ pub fn Night.empty() -> Night {
         wait: 0, buzz: 0, version: 1, seed: 0, skim: 0.0
         rain: 0.0, wind_x: 0.0, wind_z: 0.0, rest: 0.0
         owl_x: 0.0, owl_y: 0.0, owl_z: 0.0, owl_vx: 0.0, owl_vy: 0.0, owl_vz: 0.0, owl_time: 0.0
-        level: 1, owl: NO_OWL, perch: 0, strikes: 0, dodged: 0, feeds: 0, away: 0, target: 0, lock_until: 0.0, dodge: 0.0, slip: 0.0, contact: NO_CONTACT, milk: 0.0
+        level: 1, owl: NO_OWL, perch: 0, strikes: 0, dodged: 0, feeds: 0, away: 0, target: 0, lock_until: 0.0, dodge: 0.0, slip: 0.0, contact: NO_CONTACT, milk: 0.0, poison: 0.0, sick: 0.0
     }
 }
 
@@ -164,11 +166,12 @@ pub fn Night.between(mut n: Night, low: f64, high: f64) -> f64 { low + (high - l
 
 pub fn begin(mut n: Night, mut trees: [Tree], mut insects: [Insect], mut calls: [Call], seed: u32, level: u32) -> bool {
     if trees.len() != MAX_TREES || insects.len() != MAX_INSECTS || calls.len() != MAX_CALLS { return false }
-    if level < 1 || level > PUP_FLIES { return false }
+    if level < 1 || level > LAST_SUMMER { return false }
     n = Night.empty()
     // The meadow is the same every night, so she can learn it. Only the insects change.
     n.rng = MEADOW
     plant(mut n, mut trees)
+    if level == LAST_SUMMER { clear_woods(mut trees) }
     n.rng = if seed == 0 { 1 } else { seed }
     n.seed = seed
     n.level = level
@@ -410,6 +413,13 @@ fn limit(v: f64) -> f64 {
 priv fn fly(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call], steer: f64, lift: f64, hold: bool, dive: bool) {
     if n.state == INSIDE { stay_in(mut n, hold) }
     if n.state != OUT { return }
+    if is_last(n) {
+        if n.energy <= 0.0 {
+            sink(mut n)
+            return
+        }
+        suffer(mut n)
+    }
     n.time += DT
     change_weather(mut n)
     // Wet fur and wings make flying harder work.
@@ -450,7 +460,9 @@ priv fn fly(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call
         if far < 4.5 { swerve = if behind { 1.0 } else { std.f64.min(1.0, std.f64.abs(across) * 1.5) } }
         want_climb = limit(up + dy / far * 1.8 * own) * STEEPEST
     }
-    n.turn += (limit(right + pull + lean_away(n, trees) * 1.3) - n.turn) * 8.0 * DT
+    // Poison weakens her hold and makes her weave.
+    let weave = n.sick * 0.55 * std.f64.sin(n.time * 1.9)
+    n.turn += (limit((right + pull) * (1.0 - 0.45 * n.sick) + weave + lean_away(n, trees) * 1.3) - n.turn) * 8.0 * DT
     n.rotate(n.turn * TURNING * (1.0 + 0.7 * swerve) * DT)
 
     // Past the edge she turns for the middle, whichever way is shorter.
@@ -467,7 +479,7 @@ priv fn fly(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call
     if above > CEILING { want_climb = std.f64.min(want_climb, -0.2) }
     n.climb += (want_climb - n.climb) * 5.0 * DT
     n.climb = std.f64.max(-STEEPEST, std.f64.min(STEEPEST, n.climb))
-    n.speed += ((if n.buzz == 1 { HUNTING - 1.6 * swerve } else { CRUISE }) * (1.0 - n.climb * 0.35) - n.speed) * 3.0 * DT
+    n.speed += ((if n.buzz == 1 { HUNTING - 1.6 * swerve } else { CRUISE }) * (1.0 - 0.3 * n.sick) * (1.0 - n.climb * 0.35) - n.speed) * 3.0 * DT
 
     let oldx = n.x
     let oldy = n.y
@@ -476,6 +488,7 @@ priv fn fly(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call
     n.x += (n.fx * level * n.speed - n.fz * n.slip + n.wind_x) * DT
     n.z += (n.fz * level * n.speed + n.fx * n.slip + n.wind_z) * DT
     n.y = std.f64.max(surface(n.x, n.z) + 0.25, n.y + n.climb * n.speed * DT)
+    if is_last(n) { shy_away(mut n) }
     hit_things(mut n, trees, oldx, oldy, oldz)
     owl_lives(mut n, trees)
     if n.state != OUT { return }
@@ -491,6 +504,7 @@ priv fn fly(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call
             if dx * dx + dz * dz < wide * wide && std.f64.abs(dy) < if after { SCOOP } else { LOOSE } {
                 if after { n.target = 0 }
                 n.energy = std.f64.min(FULL, n.energy + MEAL[insects[i].kind.to_u64()])
+                if is_last(n) { poison(mut n, insects[i].kind) }
                 if insects[i].kind == MOTH { n.moths += 1 } else { n.midges += 1 }
                 insects[i].eaten(n)
             }
@@ -518,7 +532,9 @@ priv fn fly(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call
     }
     if n.energy <= 0.0 {
         n.energy = 0.0
-        n.state = SPENT
+        n.charge = 0.0
+        n.target = 0
+        if is_last(n) { n.lock_until = n.time } else { n.state = SPENT }
         return
     }
     let hx = n.x - n.home_x
@@ -526,7 +542,7 @@ priv fn fly(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call
     let hz = n.z - n.home_z
     let home = hx * hx + hy * hy + hz * hz
     if home > 100.0 { n.away = 1 }
-    if n.energy >= MILK_MARK { n.milk = 1.0 }
+    if n.energy >= MILK_MARK && !is_last(n) { n.milk = 1.0 }
     if n.time > 15.0 && n.away == 1 && home < HOME_REACH * HOME_REACH {
         come_in(mut n)
         return

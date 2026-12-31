@@ -1,0 +1,98 @@
+namespace batcaller
+
+// The hidden night after the pup has flown: the next summer. A warehouse with floodlights stands past the
+// pond, the pond is dry, and the few insects left carry poison. Nobody can win it.
+
+pub const LAST_SUMMER: u32 = 6
+
+/// The ground past the pond is level from here on, and the store's trucks and walls stand on it.
+pub const YARD_Z: f64 = 56.0
+pub const YARD_LEFT: f64 = 0.0 - 36.0
+pub const YARD_RIGHT: f64 = 86.0
+pub const YARD_BASE: f64 = 2.0
+/// She turns back this near the trucks.
+const TOO_BRIGHT: f64 = 57.0
+const TRUCKS: f64 = 61.5
+
+/// Where along the store the insects circle below the lamps.
+const LAMPS: [f64; 3] = [2.0, 25.0, 48.0]
+const BUGS_Z: f64 = 50.0
+/// This few midges and moths are left.
+const LEFT_MIDGES: u64 = 16
+const LEFT_MOTHS: u64 = 9
+
+/// Her energy never gets past this, so the mark stays out of reach.
+const NEVER_FULL: f64 = 60.0
+/// Each meal takes back this many times what it gave.
+const TAKES_BACK: f64 = 1.35
+/// Energy the poison burns in a second, until it has had its due.
+const BURNS: f64 = 4.5
+/// By kind: how much weaker one meal leaves her. At 1 she can hardly steer.
+const SICKENS: [f64; 2] = [0.05, 0.21]
+/// Longest glide once her strength is gone.
+const LAST_GLIDE: f64 = 7.0
+
+pub fn is_last(n: Night) -> bool { n.level == LAST_SUMMER }
+
+/// The woods made room for the store.
+pub fn clear_woods(mut trees: [Tree]) {
+    for i in 0..trees.len() {
+        if trees[i].z > YARD_Z - 4.0 && trees[i].x > YARD_LEFT - 2.0 && trees[i].x < YARD_RIGHT + 2.0 { trees[i].height = 0.0 }
+    }
+}
+
+/// Whether this insect is one of the few still there.
+pub fn still_here(i: u64) -> bool { i < LEFT_MIDGES || (i >= MIDGES && i < MIDGES + LEFT_MOTHS) }
+
+pub fn Insect.circle_lamp(mut b: Insect) {
+    b.ax = LAMPS[(b.swarm % 3).to_u64()]
+    b.az = BUGS_Z
+}
+
+/// She has eaten: first it feeds her, and then the poison takes more than it gave.
+pub fn poison(mut n: Night, kind: u32) {
+    n.energy = std.f64.min(NEVER_FULL, n.energy)
+    n.poison += MEAL[kind.to_u64()] * TAKES_BACK
+    n.sick = std.f64.min(1.0, n.sick + SICKENS[kind.to_u64()])
+}
+
+/// What one tick of this night costs her on top of flying.
+pub fn suffer(mut n: Night) {
+    let burnt = std.f64.min(n.poison, BURNS * DT)
+    n.poison -= burnt
+    // With nothing safe to eat, hunger wins in the end.
+    n.energy -= burnt + (n.sick * 0.18 + std.f64.max(0.0, n.time - 45.0) * 0.012) * DT
+}
+
+/// Turn away from the store. Its light is far too bright for her.
+pub fn shy_away(mut n: Night) {
+    if n.z > TOO_BRIGHT && n.fz > -0.5 { n.rotate((if n.fx > 0.0 { 1.0 } else { -1.0 }) * 4.6 * DT) }
+    n.z = std.f64.min(n.z, TRUCKS)
+}
+
+/// Her strength is gone. She glides toward the pond she knew, and comes down.
+pub fn sink(mut n: Night) {
+    n.time += DT
+    n.sick = 1.0
+    n.buzz = 0
+    let dx = POND_X - n.x
+    let dz = POND_Z - n.z
+    let far = std.f64.max(0.1, distance(dx, dz))
+    let across = (dz * n.fx - dx * n.fz) / far
+    let side = if dx * n.fx + dz * n.fz < 0.0 { if across > 0.0 { 1.0 } else { -1.0 } } else { across }
+    n.turn += ((if far < 45.0 { std.f64.max(-1.0, std.f64.min(1.0, side * 2.0)) } else { 0.0 }) * 0.8 - n.turn) * 4.0 * DT
+    n.rotate(n.turn * 1.4 * DT)
+    let glides = far > 14.0 && far < 45.0 && n.time - n.lock_until < LAST_GLIDE
+    let floor = ground(n.x, n.z) + 0.1
+    let want = if glides { std.f64.max(-0.2, std.f64.min(0.1, (floor + 2.2 - n.y) * 0.3)) } else { -0.42 }
+    n.climb += (want - n.climb) * 3.0 * DT
+    n.speed += (4.4 - n.speed) * 1.5 * DT
+    let level = std.f64.sqrt(1.0 - n.climb * n.climb)
+    n.x += n.fx * level * n.speed * DT
+    n.z += n.fz * level * n.speed * DT
+    n.y = std.f64.max(ground(n.x, n.z) + 0.1, n.y + n.climb * n.speed * DT)
+    if n.y <= ground(n.x, n.z) + 0.1 {
+        n.climb = 0.0
+        n.state = SPENT
+    }
+}

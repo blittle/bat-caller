@@ -43,7 +43,7 @@ fn Game.put(mut g: Game, kind: u32, ahead: f64) {
 }
 
 test "the shared records have the documented sizes" {
-    assert std.mem.size_of<Night>() == 344
+    assert std.mem.size_of<Night>() == 360
     assert std.mem.size_of<Tree>() == 48
     assert std.mem.size_of<Insect>() == 160
     assert std.mem.size_of<Call>() == 64
@@ -371,7 +371,7 @@ test "the first night is calm, and later nights add weather and the owl" {
     }
     let g = Game.new(1)
     assert !begin(mut g.night, mut g.trees, mut g.insects, mut g.calls, 1, 0)
-    assert !begin(mut g.night, mut g.trees, mut g.insects, mut g.calls, 1, 6)
+    assert !begin(mut g.night, mut g.trees, mut g.insects, mut g.calls, 1, 7)
 }
 
 fn Game.visit(mut g: Game, time: f64) {
@@ -682,4 +682,60 @@ test "a moth that has swerved is too tired to swerve again for a while" {
     g.night.time += TIRED
     g.insects[0].hear(mut g.night)
     assert g.night.warned == 2
+}
+
+test "on the last night a meal feeds her, and then takes back more" {
+    for kind in [MIDGE, MOTH] {
+        let g = Game.on(5, LAST_SUMMER)
+        g.quiet_air()
+        g.put(kind, 0.3)
+        g.night.target = 1
+        g.night.lock_until = 10.0
+        let before = g.night.energy
+        g.run(1, 0.0, 0.0, false)
+        assert g.night.energy > before + 1.0 && g.night.sick > 0.0
+        g.run(360, 0.0, 0.0, false)
+        assert g.night.poison == 0.0 && g.night.energy < before - 1.0
+    }
+}
+
+test "nobody wins the last night, whether she eats or not" {
+    for seed in 1..=6 {
+        for eats in 0..2 {
+            let g = Game.on(seed.to_u32(), LAST_SUMMER)
+            assert g.flying() < 30
+            let seconds: u32 = 0
+            while g.night.state == OUT && seconds < 200 {
+                // Feed her a moth every few seconds, more than she could ever catch.
+                if eats == 1 && seconds > 20 && seconds % 4 == 0 && g.night.energy > 0.0 {
+                    g.put(MOTH, 0.2)
+                    g.insects[0].x += g.night.fx * 0.2
+                    g.night.target = 1
+                    g.night.lock_until = g.night.time + 1.0
+                }
+                g.run(60, if seconds % 9 < 4 { 0.5 } else { -0.4 }, 0.0, false)
+                assert g.night.energy < MILK_MARK && g.night.milk == 0.0 && g.night.owl == NO_OWL
+                seconds += 1
+            }
+            assert g.night.state == SPENT
+            assert seconds > 30 && seconds < 125
+            assert g.night.y < ground(g.night.x, g.night.z) + 0.2
+        }
+    }
+}
+
+test "the store keeps her out, and she comes down on the dry pond" {
+    let g = Game.on(3, LAST_SUMMER)
+    g.night.x = 25.0
+    g.night.z = 40.0
+    for _ in 0..20 {
+        g.run(60, 0.0, 0.0, false)
+        assert g.night.z < 62.0
+    }
+    g.night.x = 25.0
+    g.night.z = 52.0
+    g.night.energy = 0.01
+    g.run(60 * 14, 0.0, 0.0, false)
+    assert g.night.state == SPENT
+    assert distance(g.night.x - POND_X, g.night.z - POND_Z) < 20.0
 }
