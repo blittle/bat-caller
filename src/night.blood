@@ -66,7 +66,7 @@ pub const MAX_CALLS: u64 = 18
 /// The first slots hold loud calls, so a burst of quiet ones never wipes them.
 pub const LOUD_SLOTS: u64 = 6
 
-/// 336 bytes: 16 f64 values, twelve u32 values, 12 f64 values, eight u32 values, then four f64 values.
+/// 344 bytes: 16 f64 values, twelve u32 values, 12 f64 values, eight u32 values, then five f64 values.
 @repr(C)
 pub struct Night {
     x: f64
@@ -122,6 +122,7 @@ pub struct Night {
     dodge: f64 // seconds left of a dive, then below 0 until she is ready for another
     slip: f64 // sideways speed from a dodge, to her right
     contact: f64 // seconds until a diving owl reaches her, or NO_CONTACT
+    milk: f64 // 1 once her energy has reached the mark since the last feed. The flight home never takes it back.
 }
 
 /// 64 bytes. `reach` is 0 in an unused slot.
@@ -147,7 +148,7 @@ pub fn Night.empty() -> Night {
         wait: 0, buzz: 0, version: 1, seed: 0, skim: 0.0
         rain: 0.0, wind_x: 0.0, wind_z: 0.0, rest: 0.0
         owl_x: 0.0, owl_y: 0.0, owl_z: 0.0, owl_vx: 0.0, owl_vy: 0.0, owl_vz: 0.0, owl_time: 0.0
-        level: 1, owl: NO_OWL, perch: 0, strikes: 0, dodged: 0, feeds: 0, away: 0, target: 0, lock_until: 0.0, dodge: 0.0, slip: 0.0, contact: NO_CONTACT
+        level: 1, owl: NO_OWL, perch: 0, strikes: 0, dodged: 0, feeds: 0, away: 0, target: 0, lock_until: 0.0, dodge: 0.0, slip: 0.0, contact: NO_CONTACT, milk: 0.0
     }
 }
 
@@ -521,6 +522,7 @@ priv fn fly(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call
     let hz = n.z - n.home_z
     let home = hx * hx + hy * hy + hz * hz
     if home > 100.0 { n.away = 1 }
+    if n.energy >= MILK_MARK { n.milk = 1.0 }
     if n.time > 15.0 && n.away == 1 && home < HOME_REACH * HOME_REACH {
         come_in(mut n)
         return

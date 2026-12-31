@@ -37,7 +37,7 @@ Five nights of 200 seconds each. Eat enough to have milk for the pup, and get ho
 * A moth that has swerved is too tired to do it again for 5 seconds, so a ping can't drive it away forever.
 * The stars are the real June sky over New York, facing south from the barn. The Milky Way is NASA's map of real star measurements. The faint glow of the air and of a distant town are painted, and the sky turns more slowly than the night passes.
 * The bat is drawn about four times life size, so she can be seen.
-* The pup calls every 8 seconds, and a ring shows the way home.
+* The pup calls every 8 seconds, and a ring shows the way home. Once she has milk to give, or sunrise is 15 seconds away, a bright barn marker with the distance stays on until she is inside. On night 1 a message repeats too.
 
 All of these are game numbers, not measurements.
 
@@ -55,6 +55,7 @@ The first night should be easy: flying and hunting are never what makes the game
 
 * A night that goes wrong is tried again. Nothing is lost for good.
 * One rule wins every night: fill her energy to the mark (65), fly home, and that is one feed. Night 1 needs one and the others two. The last feed wins at once, at any hour.
+* Milk once made is hers until she feeds, so the flight home never takes it back.
 * A feed costs 36 energy, so even from full she must hunt again before the next.
 * The night waits while she is in the barn, and she leaves when the player chooses. Coming home without milk costs nothing. In the last 15 seconds before sunrise, coming home ends the night.
 * The air holds 160 midges in 20 swarms, and 40 moths.

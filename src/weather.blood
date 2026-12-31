@@ -12,6 +12,9 @@ pub const MILK_MARK: f64 = 65.0
 /// Energy one feed takes. Even from full she must hunt again before the next.
 pub const MILK_COST: f64 = 36.0
 
+/// She never gives so much that she can't fly.
+const SHE_KEEPS: f64 = 20.0
+
 /// How many feeds win the night.
 pub fn feeds_needed(level: u32) -> u32 { if level <= 1 { 1 } else { 2 } }
 
@@ -40,9 +43,10 @@ pub fn Night.clear(n: Night) -> f64 { 1.0 - 0.3 * n.rain }
 
 /// Come in through the hatch, and feed the pup if she has the milk. The night waits while she is inside.
 pub fn come_in(mut n: Night) {
-    let milk = n.energy >= MILK_MARK
+    let milk = n.milk > 0.0
     if milk {
-        n.energy -= MILK_COST
+        n.energy -= std.f64.min(MILK_COST, std.f64.max(0.0, n.energy - SHE_KEEPS))
+        n.milk = 0.0
         n.feeds += 1
     }
     n.state = INSIDE

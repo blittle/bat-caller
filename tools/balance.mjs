@@ -16,8 +16,8 @@ function fly(seed, bat) {
     if (n.state === INSIDE) { goal = null; core.step(0, 0, false, 1); n = core.step(0, 0, true, 1); continue; }
     let want = null;
     const home = Math.hypot(n.x - n.homeX, n.z - n.homeZ);
-    // With milk to give, and a little to spare for the trip, go home.
-    const visit = n.energy > core.mark + 4;
+    // With milk to give, go home.
+    const visit = n.milk > 0;
     if (!visit && n.time + home / 5 + 14 <= core.length) goal = null;
     if (visit || n.time + home / 5 + 14 > core.length) {
       // Line up in front of the barn before going in.

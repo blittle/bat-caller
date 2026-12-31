@@ -45,6 +45,11 @@ button:active { transform: scale(.95); opacity: .8; }
 #flyOut { width: min(300px, 100%); opacity: 0; pointer-events: none; transition: opacity .3s; } #barn.ready #flyOut { opacity: 1; pointer-events: auto; }
 .nursing #energy { transition: width 2.4s ease-in-out .4s; } .nursing #sky { opacity: .35; }
 #pup { position: absolute; width: 34px; height: 34px; margin: -17px; border: 2px solid var(--accent); border-radius: 50%; opacity: 0; }
+/* The way home once she has milk to give. The arrow shows when the barn is out of view. */
+#home { position: absolute; width: 52px; height: 52px; margin: -26px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--night); box-shadow: 0 0 0 0 #a8c8ff80; opacity: 0; transition: opacity .4s; animation: beckon 1.6s ease-out infinite; }
+#home.on { opacity: 1; } #home svg { width: 26px; height: 26px; }
+#home span { position: absolute; top: 58px; color: var(--accent); font-size: 15px; font-weight: 650; white-space: nowrap; text-shadow: 0 0 8px #000, 0 0 3px #000; font-variant-numeric: tabular-nums; }
+#home i { position: absolute; inset: -20px; opacity: 0; } #home i::after { content: ""; position: absolute; right: 0; top: 50%; margin-top: -9px; border: 9px solid transparent; border-left: 13px solid var(--accent); border-right: 0; } #home.away i { opacity: 1; }
 #owl { position: absolute; width: 40px; height: 40px; margin: -20px; border: 2px solid var(--danger); border-radius: 50%; opacity: 0; }
 #owl.dive { border-width: 4px; box-shadow: 0 0 18px #ff2e4e99; }
 #owl::after { content: ""; position: absolute; inset: -4px; border: 3px solid var(--danger); border-radius: 50%; opacity: 0; } #owl.blip::after { animation: blip .5s ease-out; }
@@ -96,6 +101,7 @@ kbd { display: inline-block; min-width: 34px; margin: 0 2px; padding: 4px 10px; 
 .choice { display: flex; padding: 3px; border-radius: 12px; background: #0000004d; } .choice label { position: relative; } .choice input { position: absolute; inset: 0; margin: 0; opacity: 0; } .choice span { display: block; padding: 6px 11px; border-radius: 9px; font-size: 15px; } .choice :checked + span { background: #4b5162; } .choice :focus-visible + span { outline: 2px solid var(--accent); }
 @media (max-width: 520px) { #sheet { margin: auto 0 0; border-radius: 28px 28px 0 0; } #sheet[open] { animation-name: rise; } }
 
+@keyframes beckon { to { box-shadow: 0 0 0 20px #a8c8ff00; } }
 @keyframes blip { from { opacity: 1; } to { opacity: 0; transform: scale(3); } }
 @keyframes in { from { opacity: 0; } }
 @keyframes rise { from { transform: translateY(100%); } }

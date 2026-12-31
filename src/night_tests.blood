@@ -43,7 +43,7 @@ fn Game.put(mut g: Game, kind: u32, ahead: f64) {
 }
 
 test "the shared records have the documented sizes" {
-    assert std.mem.size_of<Night>() == 336
+    assert std.mem.size_of<Night>() == 344
     assert std.mem.size_of<Tree>() == 48
     assert std.mem.size_of<Insect>() == 160
     assert std.mem.size_of<Call>() == 64
@@ -423,6 +423,17 @@ test "the night waits while she is in the barn, and she leaves only on a fresh p
     assert g.night.state == INSIDE && g.night.time == time && g.night.energy == energy
     g.run(1, 0.0, 0.0, true)
     assert g.night.state == OUT
+}
+
+test "milk once made is hers until she feeds, however tired the way home leaves her" {
+    let g = Game.on(5, 2)
+    g.quiet_air()
+    g.night.energy = MILK_MARK + 0.1
+    g.run(120, 0.0, 0.0, false)
+    assert g.night.energy < MILK_MARK && g.night.milk == 1.0
+    g.night.energy = 30.0
+    g.visit(60.0)
+    assert g.night.feeds == 1 && g.night.milk == 0.0 && g.night.energy > 19.9
 }
 
 test "without enough milk she keeps it, and only near sunrise does coming home end the night" {
