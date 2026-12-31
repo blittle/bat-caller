@@ -1,0 +1,545 @@
+namespace batcaller
+
+// One night over one meadow. No clock and no outside randomness: the same seed and the same
+// steering on the same ticks give the same night.
+
+pub const DT: f64 = 1.0 / 60.0
+pub const NIGHT: f64 = 200.0
+const MEADOW: u32 = 2006
+
+pub const OUT: u32 = 0
+pub const HOME: u32 = 1
+/// Ran out of energy.
+pub const SPENT: u32 = 2
+/// Taken by a hawk after sunrise.
+pub const DAYLIGHT: u32 = 3
+/// Taken by the owl.
+pub const CAUGHT: u32 = 4
+/// From this long before sunrise, coming home ends the night.
+pub const LATE: f64 = 50.0
+
+pub const FULL: f64 = 100.0
+pub const START_ENERGY: f64 = 45.0
+/// Energy she uses in a second of flight. Quiet calls ride along for free.
+pub const FLYING_COST: f64 = 0.19
+/// A loud call costs LOUD_LEAST, plus up to LOUD_MOST more with the square of its loudness.
+pub const LOUD_LEAST: f64 = 0.1
+pub const LOUD_MOST: f64 = 0.9
+pub const BUMP_COST: f64 = 2.0
+/// By kind: a midge, then a moth.
+pub const MEAL: [f64; 2] = [2.0, 12.0]
+
+pub const CRUISE: f64 = 6.1
+/// Her speed while closing on an insect.
+const HUNTING: f64 = 4.2
+const TURNING: f64 = 2.3
+/// The height over the ground she keeps when left alone. Most insects fly near it.
+const EASY_HEIGHT: f64 = 2.8
+const STEEPEST: f64 = 0.62
+/// How near she must pass to catch the insect she is locked onto.
+const CATCH: f64 = 1.5
+/// Any other insect has to be met almost dead on.
+const LOOSE: f64 = 0.5
+/// Seconds a call keeps her locked onto an insect. A moth that heard her shakes it off sooner.
+pub const LOCK: f64 = 2.2
+pub const LOCK_SCARED: f64 = 1.3
+/// She can't lock onto anything farther off than this.
+pub const LOCK_REACH: f64 = 17.0
+/// She scoops with her wings and tail, so she can be off by more in height than sideways.
+const SCOOP: f64 = 1.9
+const CEILING: f64 = 24.0
+const HOME_REACH: f64 = 4.5
+
+pub const QUIET_REACH: f64 = 13.0
+pub const LOUD_LOW: f64 = 16.0
+pub const LOUD_HIGH: f64 = 50.0
+/// Seconds of holding to reach full loudness.
+const DRAW_BREATH: f64 = 0.7
+const QUIET_EVERY: u32 = 20
+const BUZZ_EVERY: u32 = 6
+/// How fast the sketch spreads, in meters a second. Real echoes would come back about twice as fast.
+pub const WAVE: f64 = 90.0
+
+pub const MAX_CALLS: u64 = 18
+/// The first slots hold loud calls, so a burst of quiet ones never wipes them.
+pub const LOUD_SLOTS: u64 = 6
+
+/// 312 bytes: 16 f64 values, twelve u32 values, 12 f64 values, eight u32 values, then one f64.
+@repr(C)
+pub struct Night {
+    x: f64
+    y: f64
+    z: f64
+    // Heading over the ground, always length 1. Climb is the sine of her angle upward.
+    fx: f64
+    fz: f64
+    climb: f64
+    turn: f64
+    speed: f64
+    energy: f64
+    charge: f64 // loudness being drawn up, from 0 to 1
+    stun: f64 // seconds left before she can steer after a bump
+    time: f64
+    home_x: f64
+    home_y: f64
+    home_z: f64
+    called: f64 // energy spent on loud calls
+    state: u32
+    rng: u32
+    loud: u32
+    quiet: u32
+    midges: u32
+    moths: u32
+    warned: u32
+    bumps: u32
+    wait: u32 // ticks until the next quiet call
+    buzz: u32 // 1 while closing on an insect
+    version: u32
+    seed: u32
+    skim: f64 // seconds left in which touching the roof again is still the same bump
+    rain: f64 // from 0 to 1
+    wind_x: f64
+    wind_z: f64
+    pup: f64 // how full the pup is, from 0 to 100
+    owl_x: f64
+    owl_y: f64
+    owl_z: f64
+    owl_vx: f64
+    owl_vy: f64
+    owl_vz: f64
+    owl_time: f64 // when a perched owl may dive, or when a diving one gives up
+    level: u32 // which night of the summer, from 1
+    owl: u32
+    perch: u32
+    strikes: u32
+    dodged: u32
+    feeds: u32
+    away: u32 // 1 once she has left the barn since the last feed
+    target: u32 // 1 more than the number of the insect she is locked onto, or 0
+    lock_until: f64
+}
+
+/// 64 bytes. `reach` is 0 in an unused slot.
+@repr(C)
+@derive(Copy)
+pub struct Call {
+    x: f64
+    y: f64
+    z: f64
+    dx: f64
+    dy: f64
+    dz: f64
+    reach: f64
+    born: f64
+}
+
+pub fn Night.empty() -> Night {
+    Night {
+        x: 0.0, y: 0.0, z: 0.0, fx: 0.0, fz: 1.0, climb: 0.0, turn: 0.0, speed: CRUISE
+        energy: START_ENERGY, charge: 0.0, stun: 0.0, time: 0.0
+        home_x: BARN_X, home_y: BARN_BASE + 7.4, home_z: BARN_Z + BARN_HALF_LENGTH + 0.4, called: 0.0
+        state: OUT, rng: 1, loud: 0, quiet: 0, midges: 0, moths: 0, warned: 0, bumps: 0
+        wait: 0, buzz: 0, version: 1, seed: 0, skim: 0.0
+        rain: 0.0, wind_x: 0.0, wind_z: 0.0, pup: PUP_START
+        owl_x: 0.0, owl_y: 0.0, owl_z: 0.0, owl_vx: 0.0, owl_vy: 0.0, owl_vz: 0.0, owl_time: 0.0
+        level: 1, owl: NO_OWL, perch: 0, strikes: 0, dodged: 0, feeds: 0, away: 0, target: 0, lock_until: 0.0
+    }
+}
+
+pub fn Call.empty() -> Call { Call { x: 0.0, y: 0.0, z: 0.0, dx: 0.0, dy: 0.0, dz: 0.0, reach: 0.0, born: -100.0 } }
+
+/// A number from 0 up to 1.
+pub fn Night.roll(mut n: Night) -> f64 {
+    n.rng = mix(n.rng)
+    (n.rng >> 8).to_f64() / 16777216.0
+}
+
+pub fn Night.between(mut n: Night, low: f64, high: f64) -> f64 { low + (high - low) * n.roll() }
+
+pub fn begin(mut n: Night, mut trees: [Tree], mut insects: [Insect], mut calls: [Call], seed: u32, level: u32) -> bool {
+    if trees.len() != MAX_TREES || insects.len() != MAX_INSECTS || calls.len() != MAX_CALLS { return false }
+    if level < 1 || level > LAST_LEVEL { return false }
+    n = Night.empty()
+    // The meadow is the same every night, so she can learn it. Only the insects change.
+    n.rng = MEADOW
+    plant(mut n, mut trees)
+    n.rng = if seed == 0 { 1 } else { seed }
+    n.seed = seed
+    n.level = level
+    // Seeds that differ by one start out alike, so stir them apart.
+    for _ in 0..16 { n.rng = mix(n.rng) }
+    n.x = n.home_x
+    n.y = n.home_y
+    n.z = n.home_z + 1.0
+    fill_air(mut n, trees, mut insects)
+    if has_owl(level) { wake_owl(mut n, trees) }
+    for i in 0..calls.len() { calls[i] = Call.empty() }
+    true
+}
+
+/// Whether a call along her heading takes in a point. Sound spills around her up close.
+fn in_beam(n: Night, dx: f64, dy: f64, dz: f64, far: f64) -> bool {
+    if far < 2.5 { return true }
+    let level = std.f64.sqrt(1.0 - n.climb * n.climb)
+    (dx * n.fx * level + dy * n.climb + dz * n.fz * level) / far > 0.35
+}
+
+pub fn loud_cost(loudness: f64) -> f64 { LOUD_LEAST + LOUD_MOST * loudness * loudness }
+
+pub fn loud_reach(loudness: f64) -> f64 { LOUD_LOW + (LOUD_HIGH - LOUD_LOW) * loudness }
+
+/// How far off a moth hears a call. A quiet or soft call can find a moth before it hears her. A full one never does.
+pub fn heard_from(loudness: f64) -> f64 {
+    if loudness <= 0.0 { QUIET_REACH * 0.2 } else { loud_reach(loudness) * (0.30 + 0.55 * loudness) }
+}
+
+/// How far off she makes out something as small as an insect.
+pub fn insect_reach(loudness: f64) -> f64 {
+    if loudness <= 0.0 { QUIET_REACH * 0.3 } else { loud_reach(loudness) * 0.62 }
+}
+
+/// Many midges together send back more sound than one moth, so a loud call finds a swarm from farther off.
+pub fn swarm_reach(loudness: f64) -> f64 {
+    if loudness <= 0.0 { insect_reach(loudness) } else { loud_reach(loudness) * 0.92 }
+}
+
+/// Call once. A loudness of 0 is the quiet call she makes all the time. It keeps her off the trees, but only a
+/// louder one locks her onto an insect: the nearest one ahead, or the one she is already after.
+fn call(mut n: Night, mut insects: [Insect], mut calls: [Call], loudness: f64) {
+    let quiet = loudness <= 0.0
+    let slot = if quiet {
+        LOUD_SLOTS + n.quiet.to_u64() % (MAX_CALLS - LOUD_SLOTS)
+    } else {
+        n.loud.to_u64() % LOUD_SLOTS
+    }
+    let level = std.f64.sqrt(1.0 - n.climb * n.climb)
+    let reach = (if quiet { QUIET_REACH } else { loud_reach(loudness) }) * n.clear()
+    calls[slot] = Call { x: n.x, y: n.y, z: n.z, dx: n.fx * level, dy: n.climb, dz: n.fz * level, reach, born: n.time }
+    if quiet {
+        n.quiet += 1
+    } else {
+        n.loud += 1
+        let cost = loud_cost(loudness)
+        n.energy -= cost
+        n.called += cost
+    }
+    let sees = insect_reach(loudness) * n.clear()
+    let swarm = swarm_reach(loudness) * n.clear()
+    let ears = heard_from(loudness) * n.clear()
+    let best: f64 = 1000.0
+    let found: u32 = 0
+    for i in 0..insects.len() {
+        if insects[i].state != GONE {
+            let dx = insects[i].x - n.x
+            let dy = insects[i].y - n.y
+            let dz = insects[i].z - n.z
+            let far = std.f64.sqrt(dx * dx + dy * dy + dz * dz)
+            if in_beam(n, dx, dy, dz, far) {
+                if far < if insects[i].kind == MIDGE { swarm } else { sees } {
+                    insects[i].seen_x = insects[i].x
+                    insects[i].seen_y = insects[i].y
+                    insects[i].seen_z = insects[i].z
+                    insects[i].seen_at = n.time + far / WAVE
+                    insects[i].seen_loud = if quiet { 0.0 } else { loudness }
+                    insects[i].seen_scared = if insects[i].alarm > n.time { 1 } else { 0 }
+                }
+                if insects[i].kind == MOTH && far < ears { insects[i].hear(mut n) }
+                if !quiet && far < std.f64.min(LOCK_REACH, sees) {
+                    let ahead = (dx * n.fx + dz * n.fz) / std.f64.max(0.1, distance(dx, dz))
+                    let score = far + (1.0 - ahead) * 12.0 - if n.target == i.to_u32() + 1 { 5.0 } else { 0.0 }
+                    // A new lock has to be on something in front of her.
+                    if score < best && (ahead > 0.72 || n.target == i.to_u32() + 1) {
+                        best = score
+                        found = i.to_u32() + 1
+                    }
+                }
+            }
+        }
+    }
+    // By the barn she has her pup in mind, not food.
+    if found > 0 && distance(n.x - n.home_x, n.z - n.home_z) > 14.0 {
+        n.target = found
+        n.lock_until = n.time + if insects[found.to_u64() - 1].alarm > n.time { LOCK_SCARED } else { LOCK }
+    }
+}
+
+fn Night.rotate(mut n: Night, angle: f64) {
+    let x = n.fx - n.fz * angle
+    let z = n.fz + n.fx * angle
+    let d = distance(x, z)
+    n.fx = x / d
+    n.fz = z / d
+}
+
+/// Bounce off something whose level direction toward her is (nx, nz).
+fn bounce(mut n: Night, nx: f64, nz: f64, oldx: f64, oldy: f64, oldz: f64) {
+    n.x = oldx
+    n.y = oldy
+    n.z = oldz
+    let into = n.fx * nx + n.fz * nz
+    if into < 0.0 {
+        // Glance off rather than turn straight back.
+        let x = n.fx - 1.6 * into * nx
+        let z = n.fz - 1.6 * into * nz
+        let d = std.f64.max(0.05, distance(x, z))
+        n.fx = x / d
+        n.fz = z / d
+    }
+    // One knock costs once, even if she scrapes along for a few ticks.
+    if n.stun <= 0.0 {
+        n.bumps += 1
+        n.energy -= BUMP_COST
+        n.stun = 0.4
+    }
+    n.speed = CRUISE * 0.5
+}
+
+fn in_tree(t: Tree, x: f64, y: f64, z: f64) -> bool {
+    let d = distance(x - t.x, z - t.z)
+    if d > t.crown || t.height <= 0.0 { return false }
+    if d < t.trunk + 0.25 && y < t.middle() { return true }
+    let across = d / t.crown
+    let up = (y - t.middle()) / t.half()
+    // The outer leaves only brush her wings.
+    across * across + up * up < 0.72
+}
+
+/// Height of the barn roof, this far from the ridge line.
+fn roof(across: f64) -> f64 {
+    BARN_BASE + BARN_WALL + (BARN_RIDGE - BARN_WALL) * std.f64.max(0.0, 1.0 - across / BARN_HALF_WIDTH)
+}
+
+fn in_barn(x: f64, y: f64, z: f64) -> bool {
+    let across = std.f64.abs(x - BARN_X)
+    if across > BARN_HALF_WIDTH + 0.2 || std.f64.abs(z - BARN_Z) > BARN_HALF_LENGTH + 0.2 { return false }
+    y < roof(across)
+}
+
+fn hit_things(mut n: Night, trees: [Tree], oldx: f64, oldy: f64, oldz: f64) {
+    for i in 0..trees.len() {
+        if in_tree(trees[i], n.x, n.y, n.z) {
+            let dx = oldx - trees[i].x
+            let dz = oldz - trees[i].z
+            let d = std.f64.max(0.01, distance(dx, dz))
+            if n.y > trees[i].middle() + trees[i].half() * 0.5 { n.climb = 0.35 }
+            bounce(mut n, dx / d, dz / d, oldx, oldy, oldz)
+            return
+        }
+    }
+    if in_barn(n.x, n.y, n.z) {
+        // Coming down on the roof, she skims up and over it. Bouncing back would trap her there.
+        let over = std.f64.abs(oldx - BARN_X) < BARN_HALF_WIDTH + 0.2 && std.f64.abs(oldz - BARN_Z) < BARN_HALF_LENGTH + 0.2
+        if over {
+            n.y = roof(std.f64.abs(n.x - BARN_X)) + 0.1
+            n.climb = STEEPEST
+            // Pushing down all the way across the roof is one bump, not one for every touch.
+            if n.stun <= 0.0 {
+                if n.skim <= 0.0 {
+                    n.bumps += 1
+                    n.energy -= BUMP_COST
+                }
+                n.stun = 0.4
+            }
+            n.skim = 1.5
+            return
+        }
+        let side = (std.f64.abs(oldx - BARN_X) - BARN_HALF_WIDTH) > (std.f64.abs(oldz - BARN_Z) - BARN_HALF_LENGTH)
+        let nx: f64 = 0.0
+        let nz: f64 = 0.0
+        if side { nx = if oldx > BARN_X { 1.0 } else { -1.0 } } else { nz = if oldz > BARN_Z { 1.0 } else { -1.0 } }
+        n.climb = std.f64.max(n.climb, 0.3)
+        bounce(mut n, nx, nz, oldx, oldy, oldz)
+    }
+}
+
+/// The insect she is locked onto, or the number of insects if there is none.
+fn locked(mut n: Night, insects: [Insect]) -> u64 {
+    if n.target == 0 { return insects.len() }
+    let i = n.target.to_u64() - 1
+    if n.time < n.lock_until && i < insects.len() && insects[i].state != GONE { return i }
+    n.target = 0
+    insects.len()
+}
+
+/// The climb that brings her to a good height by herself: up to the hatch when she nears home, or else a
+/// little over the ground.
+fn easy_climb(n: Night) -> f64 {
+    let level = std.f64.max(surface(n.x, n.z), surface(n.x + n.fx * 6.0, n.z + n.fz * 6.0))
+    let want = level + EASY_HEIGHT
+    let hx = n.home_x - n.x
+    let hz = n.home_z - n.z
+    let home = distance(hx, hz)
+    if n.time > 15.0 && home < 24.0 && hx * n.fx + hz * n.fz > home * 0.8 { want = n.home_y }
+    std.f64.max(-0.45, std.f64.min(0.55, (want - n.y) * 0.3))
+}
+
+/// How hard she leans away from a tree in her way: right above 0, left below.
+fn lean_away(n: Night, trees: [Tree]) -> f64 {
+    let push: f64 = 0.0
+    for i in 0..trees.len() {
+        let dx = trees[i].x - n.x
+        let dz = trees[i].z - n.z
+        let far = distance(dx, dz)
+        let ahead = dx * n.fx + dz * n.fz
+        if trees[i].height > 0.0 && ahead > 0.0 && far < trees[i].crown + 6.0 && n.y < trees[i].middle() + trees[i].half() {
+            let under = n.y < trees[i].middle() - trees[i].half() - 0.3
+            let wide = if under { trees[i].trunk + 0.9 } else { trees[i].crown + 0.6 }
+            let across = dz * n.fx - dx * n.fz
+            if std.f64.abs(across) < wide {
+                let hard = 1.0 - std.f64.max(0.0, far - wide) / 7.0
+                push += if across > 0.0 { -hard } else { hard }
+            }
+        }
+    }
+    limit(push)
+}
+
+fn limit(v: f64) -> f64 {
+    // Anything that is not a number steers straight.
+    if v > 1.0 { 1.0 } else { if v < -1.0 { -1.0 } else { if v == v { v } else { 0.0 } } }
+}
+
+/// Advance one tick. `steer` is right and `lift` is up, both from -1 to 1. Holding draws up a loud call.
+pub fn fly(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call], steer: f64, lift: f64, hold: bool) {
+    if n.state != OUT { return }
+    n.time += DT
+    change_weather(mut n)
+    // Wet fur and wings make flying harder work.
+    n.energy -= FLYING_COST * (1.0 + 0.6 * n.rain) * DT
+    n.pup = std.f64.max(0.0, n.pup - pup_hunger(n.level) * DT)
+
+    let right = if n.stun > 0.0 { 0.0 } else { limit(steer) }
+    let up = if n.stun > 0.0 { 0.0 } else { limit(lift) }
+    n.stun = std.f64.max(0.0, n.stun - DT)
+    n.skim = std.f64.max(0.0, n.skim - DT)
+
+    let near = locked(mut n, insects)
+    n.buzz = 0
+    // Her own sense of height fades out as the player takes over.
+    let own = 1.0 - std.f64.min(1.0, std.f64.abs(up) * 2.5)
+    let want_climb = up * STEEPEST + easy_climb(n) * own
+    let pull: f64 = 0.0
+    // Close in, she brakes and turns hard for anything not straight ahead, or she would circle it.
+    let swerve: f64 = 0.0
+    if near < insects.len() {
+        // Locked on, she turns after it by herself. Hard steering still wins.
+        let dx = insects[near].x - n.x
+        let dy = insects[near].y - n.y
+        let dz = insects[near].z - n.z
+        let far = std.f64.max(0.3, std.f64.sqrt(dx * dx + dy * dy + dz * dz))
+        if far < 8.0 { n.buzz = 1 }
+        let behind = dx * n.fx + dz * n.fz < 0.0
+        let across = (dz * n.fx - dx * n.fz) / far
+        pull = if behind { if across > 0.0 { 0.9 } else { -0.9 } } else { limit(across * 2.5) * 0.9 }
+        if far < 4.5 { swerve = if behind { 1.0 } else { std.f64.min(1.0, std.f64.abs(across) * 1.5) } }
+        want_climb = limit(up + dy / far * 1.8 * own) * STEEPEST
+    }
+    n.turn += (limit(right + pull + lean_away(n, trees) * 1.3) - n.turn) * 8.0 * DT
+    n.rotate(n.turn * TURNING * (1.0 + 0.7 * swerve) * DT)
+
+    // Past the edge she turns for the middle, whichever way is shorter.
+    let out = distance(n.x, n.z)
+    if out > EDGE {
+        let side = n.fx * -n.z + n.fz * n.x
+        n.rotate((if side > 0.0 { 1.0 } else { -1.0 }) * 2.6 * DT)
+    }
+
+    let floor = surface(n.x, n.z)
+    let above = n.y - floor
+    if above < 1.2 { want_climb = std.f64.max(want_climb, (1.2 - above) * 0.8) }
+    if above > CEILING { want_climb = std.f64.min(want_climb, -0.2) }
+    n.climb += (want_climb - n.climb) * 5.0 * DT
+    n.climb = std.f64.max(-STEEPEST, std.f64.min(STEEPEST, n.climb))
+    n.speed += ((if n.buzz == 1 { HUNTING - 1.6 * swerve } else { CRUISE }) * (1.0 - n.climb * 0.35) - n.speed) * 3.0 * DT
+
+    let oldx = n.x
+    let oldy = n.y
+    let oldz = n.z
+    let level = std.f64.sqrt(1.0 - n.climb * n.climb)
+    n.x += (n.fx * level * n.speed + n.wind_x) * DT
+    n.z += (n.fz * level * n.speed + n.wind_z) * DT
+    n.y = std.f64.max(surface(n.x, n.z) + 0.25, n.y + n.climb * n.speed * DT)
+    hit_things(mut n, trees, oldx, oldy, oldz)
+    owl_lives(mut n, trees)
+    if n.state != OUT { return }
+
+    for i in 0..insects.len() {
+        insects[i].live(mut n, trees)
+        if insects[i].state != GONE {
+            let dx = insects[i].x - n.x
+            let dy = insects[i].y - n.y
+            let dz = insects[i].z - n.z
+            let after = n.target == i.to_u32() + 1
+            let wide = if after { CATCH } else { LOOSE }
+            if dx * dx + dz * dz < wide * wide && std.f64.abs(dy) < if after { SCOOP } else { LOOSE } {
+                if after { n.target = 0 }
+                n.energy = std.f64.min(FULL, n.energy + MEAL[insects[i].kind.to_u64()])
+                if insects[i].kind == MOTH { n.moths += 1 } else { n.midges += 1 }
+                insects[i].eaten(n)
+            }
+        }
+    }
+
+    if hold {
+        n.charge = std.f64.min(1.0, n.charge + DT / DRAW_BREATH)
+    } else {
+        if n.charge > 0.0 {
+            call(mut n, mut insects, mut calls, std.f64.max(0.1, n.charge))
+            n.charge = 0.0
+        }
+    }
+    n.wait = if n.wait > 0 { n.wait - 1 } else { 0 }
+    if n.buzz == 1 { n.wait = std.num.min(n.wait, BUZZ_EVERY) }
+    if n.wait == 0 {
+        call(mut n, mut insects, mut calls, 0.0)
+        n.wait = if n.buzz == 1 { BUZZ_EVERY } else { QUIET_EVERY }
+    }
+
+    if n.energy <= 0.0 {
+        n.energy = 0.0
+        n.state = SPENT
+        return
+    }
+    let hx = n.x - n.home_x
+    let hy = n.y - n.home_y
+    let hz = n.z - n.home_z
+    let home = hx * hx + hy * hy + hz * hz
+    if home > 100.0 { n.away = 1 }
+    if n.time > 15.0 && home < HOME_REACH * HOME_REACH {
+        if !has_pup(n.level) {
+            n.state = HOME
+            return
+        }
+        if n.away == 1 {
+            nurse(mut n)
+            if n.time > NIGHT - LATE {
+                n.state = HOME
+                return
+            }
+            // Fed for now, so out through the hatch again.
+            n.away = 0
+            n.x = n.home_x
+            n.y = n.home_y
+            n.z = n.home_z + 1.0
+            n.fx = 0.0
+            n.fz = 1.0
+            n.climb = 0.0
+            n.turn = 0.0
+        }
+    }
+    hawk_hunts(mut n)
+}
+
+@overflow(wrap)
+fn fold(h: u64, v: f64) -> u64 { (h ^ std.f64.to_bits(v)) * 1099511628211 }
+
+pub fn hash_night(n: Night, insects: [Insect]) -> u64 {
+    let h: u64 = 14695981039346656037
+    for v in [n.x, n.y, n.z, n.fx, n.fz, n.climb, n.energy, n.time] { h = fold(h, v) }
+    for i in 0..insects.len() {
+        h = fold(h, insects[i].x)
+        h = fold(h, insects[i].y)
+        h = fold(h, insects[i].z)
+    }
+    h
+}

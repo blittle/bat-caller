@@ -1,0 +1,129 @@
+namespace batcaller
+
+// A great horned owl. Owls can't hear a little brown bat's calls, so calling never draws it in.
+// It watches from a treetop and dives at her when she passes in the open.
+
+pub const NO_OWL: u32 = 0
+pub const PERCHED: u32 = 1
+pub const DIVING: u32 = 2
+/// Flying to another tree after a dive.
+pub const LEAVING: u32 = 3
+
+/// How far off it notices her.
+pub const OWL_SEES: f64 = 28.0
+/// No dives this close to the barn.
+pub const SAFE_AT_HOME: f64 = 18.0
+const OWL_SPEED: f64 = 9.6
+/// It is faster than she is, but can only bend its path this hard, so a sharp turn throws it off.
+const OWL_GRIP: f64 = 9.0
+const OWL_REACH: f64 = 1.0
+const DIVE_LASTS: f64 = 7.0
+const OWL_RESTS: f64 = 14.0
+const FIRST_DIVE: f64 = 35.0
+pub const STRIKE_COST: f64 = 15.0
+/// The second strike in a night kills her.
+pub const STRIKES: u32 = 2
+
+/// Settle on a lone tree near where she hunts, but not right beside her or the barn.
+fn choose_perch(mut n: Night, trees: [Tree]) {
+    let first = trees.len() * 2 / 3
+    let best = n.perch.to_u64()
+    let nearest: f64 = 1000.0
+    for _ in 0..14 {
+        let k = first + (n.roll() * (trees.len() - first).to_f64()).to_u64()
+        if k < trees.len() && trees[k].height > 0.0 {
+            let far = distance(trees[k].x - n.x, trees[k].z - n.z)
+            let home = distance(trees[k].x - n.home_x, trees[k].z - n.home_z)
+            if far > 20.0 && home > 26.0 && far < nearest {
+                nearest = far
+                best = k
+            }
+        }
+    }
+    n.perch = best.to_u32()
+}
+
+fn perch_height(t: Tree) -> f64 { t.base + t.height + 0.2 }
+
+pub fn wake_owl(mut n: Night, trees: [Tree]) {
+    n.perch = (trees.len() * 2 / 3).to_u32()
+    choose_perch(mut n, trees)
+    let t = trees[n.perch.to_u64()]
+    n.owl = PERCHED
+    n.owl_x = t.x
+    n.owl_y = perch_height(t)
+    n.owl_z = t.z
+    n.owl_time = FIRST_DIVE
+}
+
+fn leave(mut n: Night, trees: [Tree]) {
+    n.owl = LEAVING
+    choose_perch(mut n, trees)
+}
+
+/// Bend its path toward a point.
+pub fn owl_toward(mut n: Night, x: f64, y: f64, z: f64, speed: f64, grip: f64) {
+    let dx = x - n.owl_x
+    let dy = y - n.owl_y
+    let dz = z - n.owl_z
+    let far = std.f64.max(0.01, std.f64.sqrt(dx * dx + dy * dy + dz * dz))
+    let ax = dx / far * speed - n.owl_vx
+    let ay = dy / far * speed - n.owl_vy
+    let az = dz / far * speed - n.owl_vz
+    let hard = std.f64.sqrt(ax * ax + ay * ay + az * az)
+    let step = std.f64.min(1.0, grip * DT / std.f64.max(0.0001, hard))
+    n.owl_vx += ax * step
+    n.owl_vy += ay * step
+    n.owl_vz += az * step
+    n.owl_x += n.owl_vx * DT
+    n.owl_z += n.owl_vz * DT
+    n.owl_y = std.f64.max(surface(n.owl_x, n.owl_z) + 0.6, n.owl_y + n.owl_vy * DT)
+}
+
+pub fn owl_lives(mut n: Night, trees: [Tree]) {
+    if n.owl == NO_OWL || n.owl == HAWK { return }
+    let dx = n.x - n.owl_x
+    let dy = n.y - n.owl_y
+    let dz = n.z - n.owl_z
+    let far = std.f64.sqrt(dx * dx + dy * dy + dz * dz)
+    let home = distance(n.x - n.home_x, n.z - n.home_z)
+    if n.owl == PERCHED {
+        if n.time > n.owl_time && far < OWL_SEES && home > SAFE_AT_HOME {
+            n.owl = DIVING
+            n.owl_time = n.time + DIVE_LASTS
+            n.owl_vx = dx / far * 4.0
+            n.owl_vy = dy / far * 4.0
+            n.owl_vz = dz / far * 4.0
+        }
+        return
+    }
+    if n.owl == DIVING {
+        owl_toward(mut n, n.x, n.y, n.z, OWL_SPEED, OWL_GRIP)
+        if far < OWL_REACH {
+            n.strikes += 1
+            n.energy -= STRIKE_COST
+            n.stun = 0.5
+            leave(mut n, trees)
+            if n.strikes >= STRIKES { n.state = CAUGHT }
+            return
+        }
+        // Once it has shot past her it gives up. So it does near the barn, or when it tires.
+        let past = n.owl_vx * dx + n.owl_vy * dy + n.owl_vz * dz < 0.0 && far < 10.0
+        if past || n.time > n.owl_time || home < SAFE_AT_HOME {
+            n.dodged += 1
+            leave(mut n, trees)
+        }
+        return
+    }
+    let t = trees[n.perch.to_u64()]
+    let top = perch_height(t)
+    let across = distance(t.x - n.owl_x, t.z - n.owl_z)
+    owl_toward(mut n, t.x, top + std.f64.min(3.0, across * 0.15), t.z, std.f64.max(1.5, std.f64.min(8.0, across)), 14.0)
+    if across < 0.6 {
+        n.owl = PERCHED
+        n.owl_x = t.x
+        n.owl_y = top
+        n.owl_z = t.z
+        n.owl_time = n.time + OWL_RESTS
+    }
+}

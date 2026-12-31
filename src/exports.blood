@@ -1,0 +1,55 @@
+namespace batcaller
+
+// What the page can call. The page owns the memory and passes it in.
+
+const MAX_TICKS: u32 = 1200
+
+@export("night_bytes")
+pub fn night_bytes() -> u32 { std.mem.size_of<Night>().to_u32() }
+
+@export("tree_bytes")
+pub fn tree_bytes() -> u32 { std.mem.size_of<Tree>().to_u32() }
+
+@export("insect_bytes")
+pub fn insect_bytes() -> u32 { std.mem.size_of<Insect>().to_u32() }
+
+@export("call_bytes")
+pub fn call_bytes() -> u32 { std.mem.size_of<Call>().to_u32() }
+
+@export("max_trees")
+pub fn max_trees() -> u32 { MAX_TREES.to_u32() }
+
+@export("max_insects")
+pub fn max_insects() -> u32 { MAX_INSECTS.to_u32() }
+
+@export("max_calls")
+pub fn max_calls() -> u32 { MAX_CALLS.to_u32() }
+
+@export("night_length")
+pub fn night_length() -> f64 { NIGHT }
+
+@export("night_start")
+pub fn night_start(mut n: Night, mut trees: [Tree], mut insects: [Insect], mut calls: [Call], seed: u32, level: u32) -> bool {
+    begin(mut n, mut trees, mut insects, mut calls, seed, level)
+}
+
+/// Advance up to MAX_TICKS ticks with the same steering and return how many ran.
+@export("night_step")
+pub fn night_step(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call], steer: f64, lift: f64, hold: bool, ticks: u32) -> u32 {
+    let count = std.num.min(ticks, MAX_TICKS)
+    for _ in 0..count { fly(mut n, trees, mut insects, mut calls, steer, lift, hold) }
+    count
+}
+
+@export("night_hash")
+pub fn night_hash(n: Night, insects: [Insect]) -> u64 { hash_night(n, insects) }
+
+@export("last_level")
+pub fn last_level() -> u32 { LAST_LEVEL }
+
+@export("ground_at")
+pub fn ground_at(x: f64, z: f64) -> f64 { ground(x, z) }
+
+/// Energy a loud call would cost at this loudness.
+@export("call_cost")
+pub fn call_cost(loudness: f64) -> f64 { loud_cost(loudness) }

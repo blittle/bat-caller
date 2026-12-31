@@ -1,0 +1,203 @@
+namespace batcaller
+
+pub const MIDGE: u32 = 0
+pub const MOTH: u32 = 1
+
+pub const GONE: u32 = 0
+pub const FLYING: u32 = 1
+
+pub const MIDGES: u64 = 64
+pub const MOTHS: u64 = 16
+pub const MAX_INSECTS: u64 = 80
+const PER_SWARM: u64 = 8
+/// Swarms break up and form somewhere else this often, so no spot feeds her all night.
+const SWARM_LASTS: f64 = 50.0
+
+/// Seconds until another insect takes the place of an eaten one.
+const MIDGE_BACK: f64 = 12.0
+const MOTH_BACK: f64 = 14.0
+pub const ALARM: f64 = 2.5
+/// A moth that has swerved is too tired to do it again for this long, so pinging at it doesn't drive it off forever.
+pub const TIRED: f64 = 5.0
+/// No insect flies closer to the ground than this.
+pub const LOWEST: f64 = 0.8
+
+/// 160 bytes: 18 f64 values, then four u32 values.
+@repr(C)
+pub struct Insect {
+    x: f64
+    y: f64
+    z: f64
+    vx: f64
+    dodge: f64 // which way a scared moth swerves: -1 or 1
+    vz: f64
+    // The middle of a midge's swarm.
+    ax: f64
+    az: f64
+    // Where the last echo found it, and when that echo arrives. She never knows more than this.
+    seen_x: f64
+    seen_y: f64
+    seen_z: f64
+    seen_at: f64
+    seen_loud: f64
+    alarm: f64 // the time at which a moth calms down
+    back: f64 // the time at which an eaten one is replaced
+    level: f64 // the height it keeps. A midge's is above its swarm's ground, a moth's above sea level.
+    spare: f64
+    moved: f64 // which gathering a midge last joined
+    kind: u32
+    state: u32
+    seen_scared: u32 // 1 if the echo showed a moth already fleeing
+    swarm: u32
+}
+
+pub fn Insect.empty() -> Insect {
+    Insect {
+        x: 0.0, y: 0.0, z: 0.0, vx: 0.0, dodge: 1.0, vz: 0.0, ax: 0.0, az: 0.0
+        seen_x: 0.0, seen_y: 0.0, seen_z: 0.0, seen_at: -100.0, seen_loud: 0.0
+        alarm: -100.0, back: 0.0, level: 0.0, spare: 0.0, moved: -1.0, kind: MIDGE, state: GONE, seen_scared: 0, swarm: 0
+    }
+}
+
+/// Put a midge's anchor where its swarm dances now. Every midge of a swarm agrees without talking.
+fn Insect.gather(mut b: Insect, n: Night, trees: [Tree]) {
+    // Swarms move on one at a time, not all at once.
+    let turn = std.f64.floor(n.time / SWARM_LASTS + b.swarm.to_f64() / 8.0).to_i64()
+    let key = b.swarm.to_i64() * 31 + (n.seed % 1009).to_i64()
+    let u = lattice(key, turn * 7 + 1) * 2.0 - 1.0
+    let v = lattice(key, turn * 7 + 2) * 2.0 - 1.0
+    let early = b.swarm == 2 && n.time < 40.0
+    let mark = if early { -2.0 } else { turn.to_f64() }
+    if b.moved == mark { return }
+    b.moved = mark
+    if early {
+        // The night starts with a swarm on the way out of the barn.
+        b.ax = u * 5.0
+        b.az = -36.0
+        return
+    }
+    if b.swarm < 2 {
+        b.ax = POND_X + u * 16.0
+        b.az = POND_Z + v * 16.0
+    } else {
+        b.ax = u * 58.0
+        b.az = 8.0 + v * 58.0
+    }
+    // Never inside a treetop, where she can't follow. Twice, in case one tree pushes it into the next.
+    for _ in 0..2 {
+        for i in 0..trees.len() {
+            let dx = b.ax - trees[i].x
+            let dz = b.az - trees[i].z
+            let d = std.f64.max(0.1, distance(dx, dz))
+            let room = trees[i].crown + 4.0
+            if trees[i].height > 0.0 && d < room {
+                b.ax = trees[i].x + dx / d * room
+                b.az = trees[i].z + dz / d * room
+            }
+        }
+    }
+}
+
+pub fn fill_air(mut n: Night, trees: [Tree], mut insects: [Insect]) {
+    for i in 0..insects.len() {
+        insects[i] = Insect.empty()
+        if i < MIDGES {
+            // Two swarms keep to the water. The rest form anywhere in the meadow.
+            insects[i].swarm = (i / PER_SWARM).to_u32()
+        } else {
+            insects[i].kind = MOTH
+            insects[i].swarm = (i % 2).to_u32()
+        }
+        insects[i].arrive(mut n, trees)
+    }
+}
+
+fn Insect.arrive(mut b: Insect, mut n: Night, trees: [Tree]) {
+    b.state = FLYING
+    b.alarm = -100.0
+    if b.kind == MIDGE {
+        b.gather(n, trees)
+        b.x = b.ax + n.between(-2.5, 2.5)
+        b.z = b.az + n.between(-2.5, 2.5)
+        b.level = n.between(1.2, 3.2)
+        b.y = surface(b.ax, b.az) + b.level
+        b.vx = 0.0
+        b.vz = 0.0
+        return
+    }
+    // Moths never appear right beside her.
+    let placed = false
+    for _ in 0..12 {
+        if !placed {
+            b.x = n.between(-75.0, 75.0)
+            b.z = n.between(-60.0, 75.0)
+            placed = distance(b.x - n.x, b.z - n.z) > 25.0
+        }
+    }
+    b.level = surface(b.x, b.z) + n.between(1.8, 4.5)
+    b.y = b.level
+    b.vx = n.between(-1.5, 1.5)
+    b.vz = n.between(-1.5, 1.5)
+}
+
+/// A moth that hears a call swerves left or right across her path until it calms down.
+pub fn Insect.hear(mut b: Insect, mut n: Night) {
+    if b.alarm + TIRED > n.time { return }
+    b.alarm = n.time + ALARM
+    n.warned += 1
+    b.dodge = if n.roll() < 0.5 { -1.0 } else { 1.0 }
+}
+
+fn Insect.sits_out(b: Insect) -> bool { b.swarm % 2 == 1 }
+
+pub fn Insect.live(mut b: Insect, mut n: Night, trees: [Tree]) {
+    // Rain grounds half of them until it passes.
+    if n.rain > 0.5 && b.state != GONE && b.seen_at < n.time - 1.0 && b.sits_out() { b.state = GONE }
+    if b.state == GONE {
+        if n.rain > 0.3 && b.sits_out() { return }
+        if n.time >= b.back { b.arrive(mut n, trees) }
+        return
+    }
+    if b.kind == MIDGE {
+        b.gather(n, trees)
+        // Midges dance around the middle of the swarm. They can't hear her.
+        b.vx += (n.between(-14.0, 14.0) + (b.ax - b.x) * 1.2 - b.vx) * DT
+        b.vz += (n.between(-14.0, 14.0) + (b.az - b.z) * 1.2 - b.vz) * DT
+    } else {
+        let scared = b.alarm > n.time
+        let want = if scared { 2.9 } else { 1.3 }
+        if scared {
+            let dx = b.x - n.x
+            let dz = b.z - n.z
+            let d = std.f64.max(0.5, distance(dx, dz))
+            b.vx -= dz / d * b.dodge * 14.0 * DT
+            b.vz += dx / d * b.dodge * 14.0 * DT
+        }
+        let shake = if scared { 24.0 } else { 14.0 }
+        b.vx += n.between(-shake, shake) * DT
+        b.vz += n.between(-shake, shake) * DT
+        // Stay in the meadow.
+        if distance(b.x, b.z) > 82.0 {
+            b.vx -= b.x * 0.08 * DT
+            b.vz -= b.z * 0.08 * DT
+        }
+        let s = std.f64.max(0.1, distance(b.vx, b.vz))
+        let ease = 1.0 + (want / s - 1.0) * 3.0 * DT
+        b.vx = b.vx * ease
+        b.vz = b.vz * ease
+    }
+    b.x += b.vx * DT
+    b.z += b.vz * DT
+    // Every insect keeps its height, so she only has to follow it left and right.
+    // Rising ground lifts it for a while, and a midge drifts to a new height when its swarm moves on.
+    let keep = if b.kind == MIDGE { surface(b.ax, b.az) + b.level } else { b.level }
+    let low = surface(b.x, b.z) + LOWEST
+    b.y += (std.f64.max(keep, low) - b.y) * 1.5 * DT
+    b.y = std.f64.max(b.y, low)
+}
+
+pub fn Insect.eaten(mut b: Insect, n: Night) {
+    b.state = GONE
+    b.seen_at = -100.0
+    b.back = n.time + if b.kind == MOTH { MOTH_BACK } else { MIDGE_BACK }
+}

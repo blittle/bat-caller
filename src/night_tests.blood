@@ -1,0 +1,536 @@
+namespace batcaller
+
+struct Game { night: Night, trees: Vec<Tree>, insects: Vec<Insect>, calls: Vec<Call> }
+
+fn Game.new(seed: u32) -> Game { Game.on(seed, 1) }
+
+fn Game.on(seed: u32, level: u32) -> Game {
+    let g = Game {
+        night: Night.empty()
+        trees: Vec.filled<Tree>(MAX_TREES, Tree.empty())
+        insects: Vec.filled<Insect>(MAX_INSECTS, Insect.empty())
+        calls: Vec.filled<Call>(MAX_CALLS, Call.empty())
+    }
+    assert begin(mut g.night, mut g.trees, mut g.insects, mut g.calls, seed, level)
+    g
+}
+
+fn Game.run(mut g: Game, ticks: u32, steer: f64, lift: f64, hold: bool) {
+    for _ in 0..ticks { fly(mut g.night, g.trees, mut g.insects, mut g.calls, steer, lift, hold) }
+}
+
+/// Clear the air and put her high over the pond, heading along +z.
+fn Game.quiet_air(mut g: Game) {
+    for i in 0..MAX_INSECTS {
+        g.insects[i].state = GONE
+        g.insects[i].back = 10000.0
+    }
+    g.night.x = POND_X
+    g.night.y = 6.0
+    g.night.z = POND_Z - 15.0
+    g.night.wait = 1000
+}
+
+fn Game.put(mut g: Game, kind: u32, ahead: f64) {
+    g.insects[0].kind = kind
+    g.insects[0].state = FLYING
+    g.insects[0].x = g.night.x
+    g.insects[0].y = g.night.y
+    g.insects[0].z = g.night.z + ahead
+    g.insects[0].level = g.night.y
+}
+
+test "the shared records have the documented sizes" {
+    assert std.mem.size_of<Night>() == 312
+    assert std.mem.size_of<Tree>() == 48
+    assert std.mem.size_of<Insect>() == 160
+    assert std.mem.size_of<Call>() == 64
+}
+
+test "the same seed and steering give the same night, and another seed does not" {
+    let a = Game.new(7)
+    let b = Game.new(7)
+    let c = Game.new(8)
+    a.run(300, 0.3, 0.1, false)
+    b.run(300, 0.3, 0.1, false)
+    c.run(300, 0.3, 0.1, false)
+    assert hash_night(a.night, a.insects) == hash_night(b.night, b.insects)
+    assert hash_night(a.night, a.insects) != hash_night(c.night, c.insects)
+}
+
+test "a loud call costs energy and a quiet one does not" {
+    let g = Game.new(3)
+    g.quiet_air()
+    g.run(60, 0.0, 0.0, true)
+    let before = g.night.energy
+    g.run(1, 0.0, 0.0, false)
+    assert g.night.loud == 1
+    assert before - g.night.energy > LOUD_MOST
+    let q = Game.new(3)
+    q.quiet_air()
+    q.night.wait = 0
+    let full = q.night.energy
+    q.run(1, 0.0, 0.0, false)
+    assert q.night.quiet == 1
+    assert full - q.night.energy < 0.01
+}
+
+test "full calls warn moths before she can make them out, and soft ones may not" {
+    assert loud_reach(1.0) > loud_reach(0.2)
+    for l in [0.6f64, 0.8, 1.0] { assert heard_from(l) > insect_reach(l) }
+    for l in [0.0f64, 0.2, 0.3] { assert heard_from(l) < insect_reach(l) }
+}
+
+test "a loud call scares a distant moth and a quiet one does not" {
+    let g = Game.new(5)
+    g.quiet_air()
+    g.put(MOTH, 20.0)
+    g.night.charge = 1.0
+    g.run(1, 0.0, 0.0, false)
+    assert g.night.warned == 1
+    assert g.insects[0].seen_loud == 1.0
+    let q = Game.new(5)
+    q.quiet_air()
+    q.put(MOTH, 3.5)
+    q.night.wait = 0
+    q.run(1, 0.0, 0.0, false)
+    assert q.night.warned == 0
+    assert q.insects[0].seen_at > 0.0
+}
+
+test "midges never hear her" {
+    let g = Game.new(5)
+    g.quiet_air()
+    g.put(MIDGE, 8.0)
+    g.night.charge = 1.0
+    g.run(1, 0.0, 0.0, false)
+    assert g.night.warned == 0
+}
+
+test "an echo shows where the insect was, not where it is" {
+    let g = Game.new(9)
+    g.quiet_air()
+    g.put(MOTH, 20.0)
+    g.night.charge = 1.0
+    g.run(1, 0.0, 0.0, false)
+    let seen = g.insects[0].seen_z
+    g.run(60, 0.0, 0.0, false)
+    assert g.insects[0].seen_z == seen
+    assert g.insects[0].z != seen
+}
+
+test "nothing behind her answers a call" {
+    let g = Game.new(5)
+    g.quiet_air()
+    g.put(MOTH, -10.0)
+    g.night.charge = 1.0
+    g.run(1, 0.0, 0.0, false)
+    assert g.night.warned == 0
+    assert g.insects[0].seen_at < 0.0
+}
+
+test "an insect in reach is eaten and feeds her" {
+    let g = Game.new(5)
+    g.quiet_air()
+    g.put(MOTH, 0.5)
+    let before = g.night.energy
+    g.run(1, 0.0, 0.0, false)
+    assert g.night.moths == 1
+    assert g.night.energy > before + 9.0
+    assert g.insects[0].state == GONE
+}
+
+test "a tree knocks her back once and costs energy" {
+    let g = Game.new(5)
+    g.quiet_air()
+    for i in 0..MAX_TREES { g.trees[i] = Tree.empty() }
+    g.trees[0] = Tree { x: g.night.x, z: g.night.z + 3.6, base: 0.0, height: 12.0, trunk: 0.3, crown: 3.5 }
+    // Too close to lean away in time.
+    g.run(60, 0.0, 0.0, false)
+    assert g.night.bumps == 1
+    assert g.night.energy < START_ENERGY - BUMP_COST
+}
+
+test "steering right turns her right" {
+    let g = Game.new(5)
+    g.quiet_air()
+    g.run(30, 1.0, 0.0, false)
+    // Heading +z with y up, right is -x.
+    assert g.night.fx < -0.2
+}
+
+test "the way home ends the night, and so does staying out" {
+    let g = Game.new(5)
+    g.quiet_air()
+    g.night.time = 20.0
+    g.night.x = g.night.home_x
+    g.night.y = g.night.home_y
+    g.night.z = g.night.home_z + 4.0
+    g.night.fz = -1.0
+    g.run(30, 0.0, 0.0, false)
+    assert g.night.state == HOME
+    let late = Game.new(5)
+    late.quiet_air()
+    late.night.time = NIGHT - 0.01
+    late.run(2, 0.0, 0.0, false)
+    assert late.night.state == OUT && late.night.owl == HAWK
+    late.run(600, 0.0, 0.0, false)
+    assert late.night.state == DAYLIGHT
+}
+
+test "no turn shakes off the hawk, on any night, but the barn is still safe if she is close" {
+    for level in 1..=5 {
+        for way in 0..4 {
+            let g = Game.on(5, level.to_u32())
+            g.quiet_air()
+            g.night.energy = 90.0
+            g.night.time = NIGHT - 0.01
+            let ticks: u32 = 0
+            while g.night.state == OUT && ticks < 900 {
+                let s = if way == 0 { 1.0 } else { if way == 1 { -1.0 } else { if ticks % 60 < 30 { 1.0 } else { -1.0 } } }
+                g.run(1, s, if way == 3 { -1.0 } else { 0.2 }, false)
+                ticks += 1
+            }
+            assert g.night.state == DAYLIGHT
+            // Long enough to see it coming.
+            assert ticks > 150 && ticks < 600
+        }
+    }
+    let near = Game.new(5)
+    near.quiet_air()
+    near.night.time = NIGHT - 0.01
+    near.night.x = near.night.home_x
+    near.night.y = near.night.home_y
+    near.night.z = near.night.home_z + 14.0
+    near.night.fz = -1.0
+    near.run(240, 0.0, 0.0, false)
+    assert near.night.state == HOME
+}
+
+test "wild steering never escapes the valley or breaks the numbers" {
+    let nan = 0.0 / 0.0
+    for seed in 1..=4 {
+        let g = Game.new(seed.to_u32())
+        for k in 0..50 {
+            let s = g.night.between(-3.0, 3.0)
+            if k == 7 { s = nan }
+            g.night.energy = 50.0
+            g.run(60, s, g.night.between(-3.0, 3.0), k % 5 == 0)
+            assert distance(g.night.x, g.night.z) < 125.0
+            assert g.night.y >= surface(g.night.x, g.night.z)
+            assert g.night.y < 40.0
+            assert std.f64.abs(distance(g.night.fx, g.night.fz) - 1.0) < 0.000001
+        }
+    }
+}
+
+test "the meadow stays the same from night to night" {
+    let a = Game.new(7)
+    let b = Game.new(8)
+    for i in 0..MAX_TREES { assert a.trees[i].x == b.trees[i].x && a.trees[i].z == b.trees[i].z }
+    assert a.insects[MIDGES].x != b.insects[MIDGES].x
+}
+
+test "a loud call finds a swarm farther off than a moth" {
+    let far = insect_reach(1.0) + 5.0
+    let g = Game.new(5)
+    g.quiet_air()
+    g.put(MIDGE, far)
+    g.night.charge = 1.0
+    g.run(1, 0.0, 0.0, false)
+    assert g.insects[0].seen_at > 0.0
+    let m = Game.new(5)
+    m.quiet_air()
+    m.put(MOTH, far)
+    m.night.charge = 1.0
+    m.run(1, 0.0, 0.0, false)
+    assert m.insects[0].seen_at < 0.0
+}
+
+test "swarms never gather inside a treetop" {
+    for seed in 1..=6 {
+        let g = Game.new(seed.to_u32())
+        for t in 0..5 {
+            g.night.time = t.to_f64() * 45.0
+            g.night.energy = 50.0
+            g.night.state = OUT
+            g.run(1, 0.0, 0.0, false)
+            for i in 0..MIDGES {
+                for k in 0..MAX_TREES {
+                    assert distance(g.insects[i].ax - g.trees[k].x, g.insects[i].az - g.trees[k].z) > g.trees[k].crown + 1.0
+                }
+            }
+        }
+    }
+}
+
+test "insects dodge left and right but keep their height" {
+    let g = Game.new(11)
+    g.quiet_air()
+    // Level water below, so nothing needs to climb over rising ground.
+    g.put(MOTH, 12.0)
+    let high = g.insects[0].y
+    let across = g.insects[0].x
+    g.night.charge = 1.0
+    g.run(1, 0.0, 0.0, false)
+    assert g.night.warned == 1
+    g.run(40, 0.0, 0.0, false)
+    assert std.f64.abs(g.insects[0].x - across) > 0.8
+    assert g.insects[0].y == high
+}
+
+test "midges stay level while their swarm stays put, and hills never leave insects stranded high" {
+    let g = Game.new(12)
+    let before: [f64; 8] = [0.0; 8]
+    for i in 0..8 { before[i] = g.insects[i].y }
+    g.run(120, 0.0, 0.0, false)
+    for i in 0..8 { assert std.f64.abs(g.insects[i].y - before[i]) < 0.01 }
+    for _ in 0..30 {
+        g.night.energy = 50.0
+        g.night.state = OUT
+        g.run(300, 0.6, 0.0, false)
+    }
+    let high: u32 = 0
+    for i in 0..MAX_INSECTS { if g.insects[i].state == FLYING && g.insects[i].y > surface(g.insects[i].x, g.insects[i].z) + 7.0 { high += 1 } }
+    assert high < 3
+}
+
+test "she never gets stuck on the barn or a tree" {
+    for k in 0..24 {
+        let g = Game.new(5)
+        g.quiet_air()
+        // Come in over the barn from many sides, always pushing down.
+        g.night.fx = 1.0
+        g.night.fz = 0.0
+        for _ in 0..k { g.night.rotate(0.27) }
+        g.night.x = BARN_X - g.night.fx * 3.0
+        g.night.z = BARN_Z - g.night.fz * 5.0
+        g.night.y = 13.0
+        g.run(300, 0.0, -1.0, false)
+        assert distance(g.night.x - BARN_X, g.night.z - BARN_Z) > 11.0
+        assert g.night.bumps < 5
+    }
+}
+
+test "left alone she settles to an easy height, follows insects up, and rises to the hatch" {
+    let g = Game.new(5)
+    g.quiet_air()
+    g.night.y = 9.0
+    g.run(300, 0.0, 0.0, false)
+    let above = g.night.y - surface(g.night.x, g.night.z)
+    assert above > 1.8 && above < 4.0
+    let f = Game.new(5)
+    f.quiet_air()
+    f.night.y = 3.0
+    f.put(MOTH, 14.0)
+    f.insects[0].y = 5.5
+    f.insects[0].level = 5.5
+    f.night.charge = 1.0
+    f.run(60, 0.0, 0.0, false)
+    assert f.night.y > 3.6
+    let h = Game.new(5)
+    h.quiet_air()
+    h.night.time = 20.0
+    h.night.x = 0.0
+    h.night.y = 4.0
+    h.night.z = h.night.home_z + 26.0
+    h.night.fz = -1.0
+    h.run(420, 0.0, 0.0, false)
+    assert h.night.state == HOME
+}
+
+test "she leans around a tree in her way" {
+    let g = Game.new(5)
+    g.quiet_air()
+    for i in 0..MAX_TREES { g.trees[i] = Tree.empty() }
+    g.trees[0] = Tree { x: g.night.x + 0.5, z: g.night.z + 16.0, base: 0.0, height: 12.0, trunk: 0.3, crown: 3.5 }
+    g.run(300, 0.0, 0.0, false)
+    assert g.night.bumps == 0
+    assert g.night.z > g.trees[0].z
+}
+
+test "the first night is calm, and later nights add the pup, weather and owl" {
+    for level in 1..=5 {
+        let g = Game.on(6, level.to_u32())
+        let wet: f64 = 0.0
+        for _ in 0..180 {
+            g.night.energy = 60.0
+            g.night.strikes = 0
+            g.night.state = OUT
+            g.run(60, 0.4, 0.0, false)
+            wet = std.f64.max(wet, g.night.rain)
+        }
+        assert (wet > 0.9) == (level == 3 || level == 5)
+        assert (g.night.owl != NO_OWL) == (level >= 4)
+        assert (g.night.pup < PUP_START) == (level >= 2)
+    }
+    let g = Game.new(1)
+    assert !begin(mut g.night, mut g.trees, mut g.insects, mut g.calls, 1, 0)
+    assert !begin(mut g.night, mut g.trees, mut g.insects, mut g.calls, 1, 6)
+}
+
+fn Game.visit(mut g: Game, time: f64) {
+    g.night.time = time
+    g.night.away = 1
+    g.night.x = g.night.home_x
+    g.night.y = g.night.home_y
+    g.night.z = g.night.home_z + 3.0
+    g.night.fx = 0.0
+    g.night.fz = -1.0
+    g.run(1, 0.0, 0.0, false)
+}
+
+test "a visit halfway feeds the pup and sends her out again, and one late visit is not enough" {
+    let g = Game.on(5, 2)
+    g.quiet_air()
+    g.night.energy = 90.0
+    g.night.pup = 20.0
+    g.visit(100.0)
+    assert g.night.state == OUT && g.night.feeds == 1 && g.night.fz == 1.0
+    assert g.night.pup > 64.0 && g.night.energy < 64.0 && g.night.energy > 62.0
+    g.run(5, 0.0, 0.0, false)
+    assert g.night.feeds == 1
+    g.night.energy = 90.0
+    g.visit(190.0)
+    assert g.night.state == HOME && g.night.pup > PUP_NEEDS
+    for level in 2..=5 { assert PUP_START - pup_hunger(level.to_u32()) * (NIGHT - LATE) + PUP_DRINKS < PUP_NEEDS }
+}
+
+test "she never gives milk she can't spare" {
+    let g = Game.on(5, 2)
+    g.quiet_air()
+    g.night.energy = 15.0
+    g.visit(100.0)
+    assert g.night.pup < PUP_START && g.night.energy > 14.9
+}
+
+test "wind pushes her, and rain shortens echoes and costs energy" {
+    let g = Game.on(5, 3)
+    g.quiet_air()
+    g.night.time = 100.0 - 25.0
+    g.night.wait = 0
+    let x = g.night.x
+    let before = g.night.energy
+    g.run(60, 0.0, 0.0, false)
+    assert g.night.rain > 0.9
+    assert std.f64.abs(g.night.x - x) > 0.02
+    assert before - g.night.energy > FLYING_COST * 1.5
+    assert g.calls[LOUD_SLOTS].reach < QUIET_REACH * 0.75
+}
+
+fn Game.dive(mut g: Game) {
+    g.quiet_air()
+    g.night.time = 60.0
+    g.night.owl = PERCHED
+    g.night.owl_time = 0.0
+    g.night.owl_x = g.night.x
+    g.night.owl_y = g.night.y + 4.0
+    g.night.owl_z = g.night.z - 14.0
+}
+
+test "the owl catches a bat that flies straight, twice is fatal, and a hard turn shakes it" {
+    let g = Game.on(5, 4)
+    g.dive()
+    for _ in 0..420 { if g.night.strikes == 0 { g.run(1, 0.0, 0.0, false) } }
+    assert g.night.strikes == 1 && g.night.state == OUT && g.night.owl == LEAVING
+    assert g.night.energy < START_ENERGY - STRIKE_COST
+    g.dive()
+    g.run(420, 0.0, 0.0, false)
+    assert g.night.state == CAUGHT
+    let t = Game.on(5, 4)
+    t.dive()
+    for _ in 0..420 {
+        let near = distance(t.night.owl_x - t.night.x, t.night.owl_z - t.night.z) < 7.0
+        t.run(1, if near { 1.0 } else { 0.0 }, 0.0, false)
+    }
+    assert t.night.strikes == 0 && t.night.dodged >= 1
+}
+
+test "loud calls never draw the owl in, and it leaves her alone by the barn" {
+    let g = Game.on(5, 4)
+    g.quiet_air()
+    g.night.time = 60.0
+    g.night.owl_time = 0.0
+    g.night.owl_x = g.night.x + OWL_SEES + 20.0
+    g.night.owl_z = g.night.z
+    g.night.charge = 1.0
+    g.run(20, 0.0, 0.0, false)
+    assert g.night.loud == 1 && g.night.owl == PERCHED
+    g.night.x = g.night.home_x
+    g.night.z = g.night.home_z + 8.0
+    g.night.owl_x = g.night.x
+    g.night.owl_z = g.night.z + 6.0
+    g.run(20, 0.0, 0.0, false)
+    assert g.night.owl == PERCHED
+}
+
+/// How many ticks it takes to catch a midge off to one side, or 600 if she never does.
+fn Game.chase(mut g: Game, ping: bool) -> u32 {
+    g.quiet_air()
+    g.put(MIDGE, 10.0)
+    g.insects[0].x = g.night.x + 3.0
+    g.insects[0].ax = g.insects[0].x
+    g.insects[0].az = g.insects[0].z
+    for k in 0..600 {
+        if g.night.midges > 0 { return k.to_u32() }
+        g.run(1, 0.0, 0.0, ping && k % 60 < 3)
+    }
+    600
+}
+
+test "a ping locks her onto an insect and she turns after it, but without one she flies past" {
+    let a = Game.new(5)
+    assert a.chase(true) < 300
+    let b = Game.new(5)
+    assert b.chase(false) == 600
+}
+
+test "a lock runs out, another ping renews it, and quiet calls never lock" {
+    let g = Game.new(5)
+    g.quiet_air()
+    g.put(MOTH, 11.0)
+    g.night.charge = 0.1
+    g.run(1, 0.0, 0.0, false)
+    assert g.night.target == 1
+    let first = g.night.lock_until
+    g.run(40, 0.0, 0.0, false)
+    g.night.charge = 0.1
+    g.run(1, 0.0, 0.0, false)
+    assert g.night.target == 1 && g.night.lock_until != first
+    g.night.target = 0
+    g.night.wait = 0
+    g.run(30, 0.0, 0.0, false)
+    assert g.night.target == 0
+    let old = Game.new(5)
+    old.quiet_air()
+    old.put(MOTH, 11.0)
+    old.night.charge = 0.1
+    old.run(1, 0.0, 0.0, false)
+    old.insects[0].z += 60.0
+    old.run((LOCK * 60.0).to_u32() + 2, 0.0, 0.0, false)
+    assert old.night.target == 0
+}
+
+test "a frightened moth shakes the lock sooner" {
+    let g = Game.new(5)
+    g.quiet_air()
+    g.put(MOTH, 10.0)
+    g.night.charge = 1.0
+    g.run(1, 0.0, 0.0, false)
+    assert g.night.warned == 1 && g.night.target == 1
+    assert g.night.lock_until < g.night.time + LOCK_SCARED + 0.1
+}
+
+test "a moth that has swerved is too tired to swerve again for a while" {
+    let g = Game.new(5)
+    g.quiet_air()
+    g.put(MOTH, 10.0)
+    g.insects[0].hear(mut g.night)
+    assert g.night.warned == 1
+    g.night.time += ALARM + 1.0
+    g.insects[0].hear(mut g.night)
+    assert g.night.warned == 1 && g.insects[0].alarm < g.night.time
+    g.night.time += TIRED
+    g.insects[0].hear(mut g.night)
+    assert g.night.warned == 2
+}

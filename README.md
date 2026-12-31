@@ -1,5 +1,32 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# bat-caller
+# Bat caller
 
-Created in [T3 Code](https://t3.codes).
+You are a little brown bat. The world is dark until you call, and each call shows its shape for a moment.
+
+This is a first test: one meadow and five nights of raising a pup. It exists to answer one question: **is it fun to fly by memory between calls?** [DESIGN.md](DESIGN.md) has the plan for the full game.
+
+## Play
+
+```sh
+tools/serve.sh
+```
+
+Then open http://localhost:8010/. It needs [Blood](https://blood-lang.org) 0.0.26 and `wasm-ld`. Blood is early pre-alpha, so other versions may not work.
+
+## Test
+
+```sh
+blood test --engine native   # the rules
+NIGHT=4 node tools/balance.mjs 60    # whole nights flown by scripted bats, after a build. Add 0,5 to pick bats
+```
+
+## Where things are
+
+* `src`: the rules, in Blood. No drawing, clock or outside randomness, so a seed and the same steering always give the same night.
+* `web`: the page, in plain JavaScript and WebGL. It draws and plays sound, and holds no rules about flight, calls or insects.
+* `web/light.js` decides how echoes look, and `web/world.js` draws the meadow they map. The leaves, grass, bark and boards are CC0 photos from [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com), fetched by `tools/textures.sh`.
+* `web/sound.js` makes the sounds, apart from five CC0 recordings from Freesound, fetched and cut by `tools/sounds.sh`: [crickets](https://freesound.org/s/704381/) by ellie.vanderlip, a [great horned owl](https://freesound.org/s/363472/) by Sclolex, a [red-tailed hawk](https://freesound.org/s/575524/) by 1888software, and thunder by [bajko](https://freesound.org/s/399656/) and [BlueDelta](https://freesound.org/s/446753/).
+* `web/storm.js` decides when lightning strikes in the rain. It only changes what you see and hear, not the rules. Thunder follows by the real speed of sound. A strike never flashes more than twice, and with reduced motion turned on it is a soft glow.
+* `web/bat.js` draws the bat, and `web/sky.js` the sky. Star positions, brightness and color come from the [Yale Bright Star Catalog](http://tdc-www.harvard.edu/catalogs/bsc5.html), packed by `tools/stars.py`. The Milky Way is [NASA's Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851), prepared by `tools/milkyway.sh`. Credit: NASA/Goddard Space Flight Center Scientific Visualization Studio, with data from ESA's Gaia, Hipparcos and Tycho.
+* Add `?night=4` to the address to start on the fourth night, and `&seed=7` to choose its insects.

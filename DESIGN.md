@@ -1,0 +1,84 @@
+# Design
+
+## Goal
+
+People finish the game knowing how a bat lives, and how disease carried by people and a changing climate make that harder.
+
+## Decided so far
+
+These are working choices. The first three were suggested and not objected to, so they are easy to change.
+
+* One species: the little brown bat, in a New York valley
+* You can do everything right and still die. The story then goes on with a survivor
+* 3D, with the camera close behind the bat
+* The rules in Blood, compiled to WebAssembly, played in a browser
+
+Still open: who it is for. Children in a classroom need shorter sessions and gentler deaths than adults.
+
+## This test
+
+Five nights of 200 seconds each. Eat enough to have milk for the pup, and get home before sunrise.
+
+| Call | Shows the land | Shows moths | Shows midge swarms | Moths hear it | Energy |
+|---|---|---|---|---|---|
+| Quiet, by itself about three times a second | Not at all | 4 m | 4 m | 3 m | Free |
+| Loud, tapped | 30 m | 12 m | 18 m | 7 m | 0.1 |
+| Loud, full | 80 m | 31 m | 46 m | 43 m | 1.0 |
+
+* She holds a good height by herself, leans away from trees, and slows down near an insect she is locked onto. Steering always overrides her height.
+* An echo shows an insect **where it was**. Only the one she is locked onto shows where it is now.
+* Moths that hear her swerve left or right for 2.5 seconds. Every insect keeps its height, so she only has to follow it sideways. Real moths also dive. Midges can't hear her, but are worth a seventh as much.
+* One swarm always waits outside the barn at the start of the night.
+* Midge swarms break up and form elsewhere, so no spot feeds her all night.
+* The meadow never changes. Learning it is how a player gets better.
+* An echo is not light. It has no color and casts no glow, but it shows distance, shape and texture, nearest first. Rough things answer from any side, flat boards mostly when faced squarely, and calm water not at all. Echoes of land are pale blue, moths warm, and the owl red. The real stars and Milky Way are always overhead.
+* Each ping leaves a still map in lines of equal distance from where she called, over black land. It shows only what that call could reach, reaches 1.6 times as far as in the rules, and crumbles in under three seconds. A soft ping redraws what is near without wiping a wider map behind it. Her automatic calls show no land.
+* **Pinging is how she hunts.** A ping locks her onto the nearest insect ahead within 17 m, and she turns after it, brakes and scoops it from 1.5 m away. A lock lasts 2.2 seconds, or 1.3 on a moth that heard her, so the player keeps pinging, as real bats call faster while closing in. Without a lock she gets no help and must pass within half a meter.
+* A moth that has swerved is too tired to do it again for 5 seconds, so a ping can't drive it away forever.
+* The stars are the real June sky over New York, facing south from the barn. The Milky Way is NASA's map of real star measurements. The faint glow of the air and of a distant town are painted, and the sky turns more slowly than the night passes.
+* The bat is drawn about four times life size, so she can be seen.
+* The pup calls every 8 seconds, and a ring shows the way home.
+
+All of these are game numbers, not measurements.
+
+## Difficulty
+
+The first night should be easy: flying and hunting are never what makes the game hard. Later nights get harder through new things in the world.
+
+| Night | Adds |
+|---|---|
+| 1 | Nothing: warm and still |
+| 2 | The pup needs a visit partway through the night, and another before sunrise |
+| 3 | Pup, wind and one shower |
+| 4 | Pup and a great horned owl |
+| 5 | Pup, owl, stronger wind and two showers. If she succeeds, the pup flies |
+
+* A night that goes wrong is tried again. Nothing is lost for good.
+* One visit gives at most 45 of the 60 milk the pup needs, so a single visit at the end is never enough.
+* Rain shortens echoes by 30%, grounds half the insects and makes flying cost 60% more.
+* The owl can't hear her calls, because owls don't hear sounds that high. It watches from a treetop and dives. It is faster than she is but turns wider, so a hard turn as it arrives shakes it off. One strike costs 15 energy, and the second kills. It never dives near the barn.
+* If she is still out at sunrise, a red-tailed hawk dives at her out of the sky. Nothing shakes it off, but she is safe if she reaches the barn first, which takes it about four seconds. Hawks and falcons do hunt bats by day.
+* Real owls fly almost silently. The game adds a sound and a ring as fair warning.
+
+## The full game
+
+* **Summer:** hunt, drink, nurse. Ends when the pup flies.
+* **Winter:** choose a roost, then decide which disturbances are worth waking for. Keep it short.
+* **The same valley in different years.** You learn it, then people change it. A fungus from Europe arrives, and later the pond shrinks in hot, dry years.
+* No levels or skill points. You grow by knowing the valley and the colony, and by going on as your daughter.
+* Wind turbines wait for a later chapter about the hoary bat, which they kill far more often.
+
+## Sources
+
+| Fact | Source |
+|---|---|
+| Ordinary calls cost a flying bat almost nothing | [Speakman and Racey 1991](https://www.nature.com/articles/350421a0) |
+| Very loud calls do cost energy (tested on Nathusius' pipistrelle) | [Currie and others 2020](https://link.springer.com/article/10.1038/s41559-020-1249-8) |
+| Moths can hear some bats over 30 m away; a quiet bat gets within 3.5 m | [Goerlitz and others 2010](https://pubmed.ncbi.nlm.nih.gov/20727755/) |
+| Pups fly at about 3 weeks | [Animal Diversity Web](https://animaldiversity.org/accounts/Myotis_lucifugus) |
+| Waking uses about 80 to 90% of winter energy in about 1% of the time | [Reeder and others 2012](https://pmc.ncbi.nlm.nih.gov/articles/PMC3380050) |
+| The white-nose fungus was introduced recently, most likely from Europe | [Drees and others 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5727414) |
+| People probably carried it, and can still spread it | [National Park Service](https://home.nps.gov/articles/white-nose-syndrome-faqs.htm) |
+| Fewer bats raise young in hot, dry years (western North America) | [Adams 2010](https://zendy.io/title/10.1890/09-0091.1) |
+
+To check before relying on it: how much of a little brown bat's diet is moths, how drought affects bats in New York, and which local moths can hear.

@@ -1,0 +1,35 @@
+namespace batcaller
+
+// A red-tailed hawk, up with the sun. It takes the owl's place in the night's record, since owls roost by day.
+// Unlike the owl it can't be shaken off, so once it dives only the barn can save her.
+
+pub const HAWK: u32 = 4
+
+const HAWK_FAR: f64 = 70.0
+const HAWK_HIGH: f64 = 19.0
+const HAWK_SPEED: f64 = 14.0
+const HAWK_GRIP: f64 = 70.0
+const HAWK_REACH: f64 = 0.9
+/// If it is somehow still after her this long past sunrise, it has her.
+const HAWK_LASTS: f64 = 10.0
+
+/// It comes down out of the sky ahead of her, where she can see it.
+fn hawk_wakes(mut n: Night) {
+    n.owl = HAWK
+    n.owl_x = n.x + n.fx * HAWK_FAR - n.fz * 10.0
+    n.owl_y = n.y + HAWK_HIGH
+    n.owl_z = n.z + n.fz * HAWK_FAR + n.fx * 10.0
+    n.owl_vx = 0.0 - n.fx * 6.0
+    n.owl_vy = 0.0
+    n.owl_vz = 0.0 - n.fz * 6.0
+}
+
+pub fn hawk_hunts(mut n: Night) {
+    if n.state != OUT || n.time < NIGHT { return }
+    if n.owl != HAWK { hawk_wakes(mut n) }
+    owl_toward(mut n, n.x, n.y, n.z, HAWK_SPEED, HAWK_GRIP)
+    let dx = n.x - n.owl_x
+    let dy = n.y - n.owl_y
+    let dz = n.z - n.owl_z
+    if dx * dx + dy * dy + dz * dz < HAWK_REACH * HAWK_REACH || n.time > NIGHT + HAWK_LASTS { n.state = DAYLIGHT }
+}

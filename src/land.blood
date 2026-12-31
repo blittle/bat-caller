@@ -1,0 +1,122 @@
+namespace batcaller
+
+// The meadow: rolling ground, one pond, one barn, and trees. Meters, with y up.
+
+pub const POND_X: f64 = 25.0
+pub const POND_Z: f64 = 30.0
+pub const POND_RADIUS: f64 = 24.0
+
+pub const BARN_X: f64 = 0.0
+pub const BARN_Z: f64 = -70.0
+pub const BARN_HALF_WIDTH: f64 = 6.0
+pub const BARN_HALF_LENGTH: f64 = 9.0
+pub const BARN_WALL: f64 = 6.0
+pub const BARN_RIDGE: f64 = 10.0
+/// The barn stands on ground leveled to this height.
+pub const BARN_BASE: f64 = 2.0
+
+pub const MAX_TREES: u64 = 90
+/// Past this distance from the middle, she turns back.
+pub const EDGE: f64 = 104.0
+
+/// 48 bytes.
+@repr(C)
+@derive(Copy)
+pub struct Tree {
+    x: f64
+    z: f64
+    base: f64
+    height: f64
+    trunk: f64
+    crown: f64
+}
+
+pub fn Tree.empty() -> Tree { Tree { x: 0.0, z: 0.0, base: 0.0, height: 0.0, trunk: 0.0, crown: 0.0 } }
+
+/// Middle of the crown, above sea level.
+pub fn Tree.middle(t: Tree) -> f64 { t.base + t.height * 0.64 }
+
+/// Half the height of the crown.
+pub fn Tree.half(t: Tree) -> f64 { t.height * 0.36 }
+
+/// One step of xorshift. The state must not be 0.
+@overflow(wrap)
+pub fn mix(s: u32) -> u32 {
+    let r = s
+    r = r ^ (r << 13)
+    r = r ^ (r >> 17)
+    r ^ (r << 5)
+}
+
+/// A number from 0 up to 1, from a grid point.
+@overflow(wrap)
+pub fn lattice(x: i64, z: i64) -> f64 {
+    let a = (x + 4096).to_u64()
+    let b = (z + 4096).to_u64()
+    let h = (a * 73856093 ^ b * 19349663) & 4294967295
+    h = ((h ^ (h >> 15)) * 668265261) & 4294967295
+    h = h ^ (h >> 13)
+    (h % 65536).to_f64() / 65536.0
+}
+
+pub fn smooth(t: f64) -> f64 {
+    let c = std.f64.max(0.0, std.f64.min(1.0, t))
+    c * c * (3.0 - 2.0 * c)
+}
+
+fn noise(x: f64, z: f64) -> f64 {
+    let fx = std.f64.floor(x)
+    let fz = std.f64.floor(z)
+    let ix = fx.to_i64()
+    let iz = fz.to_i64()
+    let u = smooth(x - fx)
+    let v = smooth(z - fz)
+    let near = lattice(ix, iz) * (1.0 - u) + lattice(ix + 1, iz) * u
+    let far = lattice(ix, iz + 1) * (1.0 - u) + lattice(ix + 1, iz + 1) * u
+    near * (1.0 - v) + far * v
+}
+
+pub fn distance(x: f64, z: f64) -> f64 { std.f64.sqrt(x * x + z * z) }
+
+/// Height of the ground. Below 0 it is under the pond.
+pub fn ground(x: f64, z: f64) -> f64 {
+    let cx = std.f64.max(-400.0, std.f64.min(400.0, x))
+    let cz = std.f64.max(-400.0, std.f64.min(400.0, z))
+    let h = 0.5 + 4.0 * noise(cx / 36.0, cz / 36.0) + 0.9 * noise(cx / 11.0, cz / 11.0)
+    let pond = smooth((distance(cx - POND_X, cz - POND_Z) - POND_RADIUS + 5.0) / 12.0)
+    h = h * pond - 1.2 * (1.0 - pond)
+    let barn = smooth((distance(cx - BARN_X, cz - BARN_Z) - 12.0) / 10.0)
+    h * barn + BARN_BASE * (1.0 - barn)
+}
+
+/// The surface she flies over: ground or water.
+pub fn surface(x: f64, z: f64) -> f64 { std.f64.max(0.0, ground(x, z)) }
+
+fn clear_ground(x: f64, z: f64) -> bool {
+    distance(x - POND_X, z - POND_Z) > POND_RADIUS + 4.0
+        && distance(x - BARN_X, z - BARN_Z) > 20.0
+        // The way out of the barn.
+        && !(std.f64.abs(x) < 7.0 && z < -25.0)
+}
+
+/// Grow the ring of woods first, then the lone trees in the meadow.
+pub fn plant(mut n: Night, mut trees: [Tree]) {
+    for i in 0..trees.len() {
+        trees[i] = Tree.empty()
+        let woods = i * 3 < trees.len() * 2
+        for _ in 0..40 {
+            if trees[i].height == 0.0 {
+                let x = n.between(-116.0, 116.0)
+                let z = n.between(-116.0, 116.0)
+                let d = distance(x, z)
+                let fits = if woods { d > 88.0 && d < 116.0 } else { d < 84.0 }
+                let gap = if woods { 5.0 } else { 11.0 }
+                for k in 0..i { if distance(trees[k].x - x, trees[k].z - z) < gap { fits = false } }
+                if fits && clear_ground(x, z) {
+                    let height = n.between(8.0, 15.0)
+                    trees[i] = Tree { x, z, base: ground(x, z), height, trunk: 0.02 * height + 0.1, crown: height * n.between(0.24, 0.34) }
+                }
+            }
+        }
+    }
+}
