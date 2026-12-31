@@ -7,7 +7,7 @@ const MORE_U = ["level", "owl", "perch", "strikes", "dodged", "feeds", "away", "
 export const OUT = 0, HOME = 1, SPENT = 2, DAYLIGHT = 3, CAUGHT = 4, INSIDE = 5;
 export const PERCHED = 1, DIVING = 2, LEAVING = 3, HAWK = 4, FOOLED = 5;
 export const MIDGE = 0, MOTH = 1, LOUD_SLOTS = 6;
-const SIZES = { night: 344, tree: 48, insect: 160, call: 64 };
+const SIZES = { night: 360, tree: 48, insect: 160, call: 64 };
 
 export async function loadCore(bytes) {
   const { instance } = await WebAssembly.instantiate(bytes, {});
@@ -27,7 +27,7 @@ export async function loadCore(bytes) {
     NIGHT_U.forEach((k, i) => (n[k] = u[(night >> 2) + 32 + i]));
     MORE_F.forEach((k, i) => (n[k] = f[(night >> 3) + 22 + i]));
     MORE_U.forEach((k, i) => (n[k] = u[(night >> 2) + 68 + i]));
-    [n.lockUntil, n.dodge, n.slip, n.contact, n.milk] = f.subarray((night >> 3) + 38, (night >> 3) + 43);
+    [n.lockUntil, n.dodge, n.slip, n.contact, n.milk, n.poison, n.sick] = f.subarray((night >> 3) + 38, (night >> 3) + 45);
     return n;
   };
   return {
@@ -47,6 +47,8 @@ export async function loadCore(bytes) {
     call(i) { fresh(); const o = (calls >> 3) + i * 8; return f.subarray(o, o + 8); },
     /** Where the insect she is locked onto is. The only one she truly follows. */
     locked() { if (!n.target) return null; fresh(); const o = (insects + (n.target - 1) * SIZES.insect) >> 3; return [f[o], f[o + 1], f[o + 2]]; },
+    /** Where an insect really is, or null once it is eaten. Only for the last night, when lamps light them. */
+    lit(i) { fresh(); const o = (insects + i * SIZES.insect) >> 3, w = (insects + i * SIZES.insect + 144) >> 2; return u[w + 1] ? { x: f[o], y: f[o + 1], z: f[o + 2], kind: u[w] } : null; },
     /** For page checks only: put her somewhere, and maybe an owl ahead of her. */
     place({ t = 20, x, y, z, fx, fz, owl, perch, energy = 60 }) {
       fresh(); const o = night >> 3, w = night >> 2; f[o + 11] = t; f[o + 8] = energy;
