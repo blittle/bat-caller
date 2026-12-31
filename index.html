@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bat caller</title>
+<meta name="theme-color" content="#05070d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-label="A dark meadow, shown by the echoes of the bat's calls"></canvas>
+<div id="hud" hidden>
+  <div id="pup"></div>
+  <div id="owl"></div>
+  <div id="lock"></div>
+  <div id="danger"></div>
+  <div id="say" role="status"></div>
+  <div id="barn"><div id="barnDrops"></div><p id="barnText" role="status"></p><button class="main" id="flyOut">Fly out</button></div>
+  <div id="food">
+    <div class="gauge" id="energyGauge" role="meter" aria-label="Energy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 5 13.5h6L10 22l9-12h-6.2z"/></svg><div class="track"><i id="energy"></i><i id="cost"></i><span class="need" id="need"></span></div></div>
+    <div id="feeds" role="img"></div>
+  </div>
+  <div class="gauge" id="sky" role="meter" aria-label="Night"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></svg><div class="track"><span id="moon"></span></div><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.500"/><path class="rays" d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg></div>
+  <button class="icon" id="pauseButton" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 6v12m7-12v12"/></svg></button>
+</div>
+<button class="act" id="diveButton" hidden>Dive</button>
+<button class="act" id="callButton" hidden>Ping</button>
+<main id="screen" class="home loading" tabindex="-1" aria-busy="true"><h1>Bat caller</h1></main>
+<dialog id="sheet"></dialog>
+<script type="module" src="main.js"></script>
+</body>
+</html>
