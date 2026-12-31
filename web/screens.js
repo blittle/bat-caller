@@ -18,7 +18,7 @@ export const NIGHTS = [
   ["Calm", "Fill your energy to the mark, then fly home."],
   ["Hungry pup", "Feed your pup twice before sunrise."],
   ["Rain", "Eat before the rain. Feed your pup twice."],
-  ["The owl", "When it dives, turn hard. Feed your pup twice."],
+  ["The owl", "Dodge the owl. Feed your pup twice."],
   ["Rain and owl", "Feed your pup twice, and it will fly."],
 ];
 
@@ -54,8 +54,8 @@ export function factFor({ hawk, owl, spent, wet, turn }) {
 }
 
 const controls = touch => `<dl>${(touch
-  ? [["Steer", "Drag"], ["Ping", "Tap Ping"], ["Hear farther", "Hold Ping"]]
-  : [["Steer", "Mouse or arrows"], ["Ping", "Space or click"], ["Hear farther", "Hold"], ["Mute", "M"]]).map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("")}</dl>`;
+  ? [["Steer", "Drag"], ["Ping", "Tap Ping"], ["Hear farther", "Hold Ping"], ["Dodge the owl", "Tap Dive"]]
+  : [["Steer", "Mouse or arrows"], ["Ping", "Space or click"], ["Hear farther", "Hold"], ["Dodge the owl", "E or right-click"], ["Mute", "M"]]).map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("")}</dl>`;
 
 /** `settings` holds sound, tips and linger, each { get, set }. */
 export function openScreens(settings, touch) {

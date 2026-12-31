@@ -8,18 +8,30 @@ pub const PERCHED: u32 = 1
 pub const DIVING: u32 = 2
 /// Flying to another tree after a dive.
 pub const LEAVING: u32 = 3
+/// She dodged, so it shoots past. HAWK is 4.
+pub const FOOLED: u32 = 5
+
+/// A dive fools the owl once it is this many seconds away. Any sooner, and it follows her down.
+pub const DODGE_FROM: f64 = 0.9
+/// Seconds before she can dive again.
+const DODGE_REST: f64 = 1.1
+const DODGE_COST: f64 = 1.0
+pub const DODGE_LASTS: f64 = 0.45
+const DODGE_SPEED: f64 = 10.0
+const SHOOTS_PAST: f64 = 0.9
+pub const NO_CONTACT: f64 = 99.0
 
 /// How far off it notices her.
-pub const OWL_SEES: f64 = 28.0
+pub const OWL_SEES: f64 = 34.0
 /// No dives this close to the barn.
 pub const SAFE_AT_HOME: f64 = 18.0
 const OWL_SPEED: f64 = 9.6
-/// It is faster than she is, but can only bend its path this hard, so a sharp turn throws it off.
-const OWL_GRIP: f64 = 9.0
+/// How hard it bends its path. Enough to follow any turn of hers, so only a dive or the barn saves her.
+const OWL_GRIP: f64 = 45.0
 const OWL_REACH: f64 = 1.0
-const DIVE_LASTS: f64 = 7.0
-const OWL_RESTS: f64 = 14.0
-const FIRST_DIVE: f64 = 35.0
+const DIVE_LASTS: f64 = 12.0
+const OWL_RESTS: f64 = 7.0
+const FIRST_DIVE: f64 = 18.0
 pub const STRIKE_COST: f64 = 15.0
 /// The second strike in a night kills her.
 pub const STRIKES: u32 = 2
@@ -80,7 +92,24 @@ pub fn owl_toward(mut n: Night, x: f64, y: f64, z: f64, speed: f64, grip: f64) {
     n.owl_y = std.f64.max(surface(n.owl_x, n.owl_z) + 0.6, n.owl_y + n.owl_vy * DT)
 }
 
+/// Fold up, drop and slip sideways: the way she steers, or else away from the owl. An owl that is close enough shoots past.
+pub fn dodge(mut n: Night, steer: f64) {
+    let across = (n.owl_z - n.z) * n.fx - (n.owl_x - n.x) * n.fz
+    let side = if steer > 0.15 { 1.0 } else { if steer < -0.15 { -1.0 } else { if across > 0.0 { -1.0 } else { 1.0 } } }
+    n.slip = side * DODGE_SPEED
+    n.dodge = DODGE_LASTS
+    n.energy -= DODGE_COST
+    if n.contact < DODGE_FROM {
+        n.dodged += 1
+        n.contact = NO_CONTACT
+        n.owl = FOOLED
+        n.owl_time = n.time + SHOOTS_PAST
+    }
+}
+
 pub fn owl_lives(mut n: Night, trees: [Tree]) {
+    let before = n.contact
+    n.contact = NO_CONTACT
     if n.owl == NO_OWL || n.owl == HAWK { return }
     let dx = n.x - n.owl_x
     let dy = n.y - n.owl_y
@@ -97,6 +126,13 @@ pub fn owl_lives(mut n: Night, trees: [Tree]) {
         }
         return
     }
+    if n.owl == FOOLED {
+        n.owl_x += n.owl_vx * DT
+        n.owl_z += n.owl_vz * DT
+        n.owl_y = std.f64.max(surface(n.owl_x, n.owl_z) + 0.6, n.owl_y + n.owl_vy * DT)
+        if n.time > n.owl_time { leave(mut n, trees) }
+        return
+    }
     if n.owl == DIVING {
         owl_toward(mut n, n.x, n.y, n.z, OWL_SPEED, OWL_GRIP)
         if far < OWL_REACH {
@@ -107,12 +143,18 @@ pub fn owl_lives(mut n: Night, trees: [Tree]) {
             if n.strikes >= STRIKES { n.state = CAUGHT }
             return
         }
-        // Once it has shot past her it gives up. So it does near the barn, or when it tires.
-        let past = n.owl_vx * dx + n.owl_vy * dy + n.owl_vz * dz < 0.0 && far < 10.0
-        if past || n.time > n.owl_time || home < SAFE_AT_HOME {
+        // It gives up near the barn, or when it tires.
+        if n.time > n.owl_time || home < SAFE_AT_HOME {
             n.dodged += 1
             leave(mut n, trees)
+            return
         }
+        // How soon it arrives if both keep going. Up close, now.
+        let level = std.f64.sqrt(1.0 - n.climb * n.climb) * n.speed
+        let closing = ((n.owl_vx - n.fx * level) * dx + (n.owl_vy - n.climb * n.speed) * dy + (n.owl_vz - n.fz * level) * dz) / std.f64.max(0.01, far)
+        n.contact = if far < 2.5 { 0.0 } else { if closing > 0.5 { std.f64.min(NO_CONTACT, (far - OWL_REACH) / closing) } else { NO_CONTACT } }
+        // Once open, the moment to dive stays open through a turn or a gust.
+        if before < DODGE_FROM && n.contact < 2.0 { n.contact = std.f64.min(n.contact, before) }
         return
     }
     let t = trees[n.perch.to_u64()]

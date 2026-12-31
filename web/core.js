@@ -5,9 +5,9 @@ export const NIGHT_U = ["state", "rng", "loud", "quiet", "midges", "moths", "war
 const MORE_F = ["skim", "rain", "windX", "windZ", "rest", "owlX", "owlY", "owlZ", "owlVx", "owlVy", "owlVz", "owlTime"];
 const MORE_U = ["level", "owl", "perch", "strikes", "dodged", "feeds", "away", "target"];
 export const OUT = 0, HOME = 1, SPENT = 2, DAYLIGHT = 3, CAUGHT = 4, INSIDE = 5;
-export const PERCHED = 1, DIVING = 2, LEAVING = 3, HAWK = 4;
+export const PERCHED = 1, DIVING = 2, LEAVING = 3, HAWK = 4, FOOLED = 5;
 export const MIDGE = 0, MOTH = 1, LOUD_SLOTS = 6;
-const SIZES = { night: 312, tree: 48, insect: 160, call: 64 };
+const SIZES = { night: 336, tree: 48, insect: 160, call: 64 };
 
 export async function loadCore(bytes) {
   const { instance } = await WebAssembly.instantiate(bytes, {});
@@ -27,14 +27,14 @@ export async function loadCore(bytes) {
     NIGHT_U.forEach((k, i) => (n[k] = u[(night >> 2) + 32 + i]));
     MORE_F.forEach((k, i) => (n[k] = f[(night >> 3) + 22 + i]));
     MORE_U.forEach((k, i) => (n[k] = u[(night >> 2) + 68 + i]));
-    n.lockUntil = f[(night >> 3) + 38];
+    [n.lockUntil, n.dodge, n.slip, n.contact] = f.subarray((night >> 3) + 38, (night >> 3) + 42);
     return n;
   };
   return {
     night: n, length: core.night_length(), lastLevel: core.last_level(), maxCalls: C, maxInsects: I,
     ground: core.ground_at, feeds: core.night_feeds, mark: core.milk_mark(), cost: core.call_cost,
     start(seed, level = 1) { if (!core.night_start(night, trees, T, insects, I, calls, C, seed, level)) throw new Error("could not start"); return read(); },
-    step(steer, lift, hold, ticks) { core.night_step(night, trees, T, insects, I, calls, C, steer, lift, hold ? 1 : 0, ticks); return read(); },
+    step(steer, lift, hold, ticks, dive = false) { core.night_step(night, trees, T, insects, I, calls, C, steer, lift, hold ? 1 : 0, dive ? 1 : 0, ticks); return read(); },
     hash: () => BigInt.asUintN(64, core.night_hash(night, insects, I)),
     trees() {
       fresh();
@@ -52,7 +52,7 @@ export async function loadCore(bytes) {
       fresh(); const o = night >> 3, w = night >> 2; f[o + 11] = t; f[o + 8] = energy;
       if (perch) { fx = 0; fz = 1; x = f[o + 27]; y = f[o + 28]; z = f[o + 29] - 7; f[o + 33] = 1e9; }
       const l = Math.hypot(fx, fz); f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = fx / l; f[o + 4] = fz / l;
-      if (owl) { u[w + 69] = 2; f[o + 27] = x + fx * 15 + 3; f[o + 28] = y + 3; f[o + 29] = z + fz * 15; f[o + 33] = t + 9; }
+      if (owl) { u[w + 69] = 2; f[o + 27] = x + fx * 15 + 3; f[o + 28] = y + 3; f[o + 29] = z + fz * 15; f[o + 33] = t + 9; f[o + 30] = -fx * 4; f[o + 31] = 0; f[o + 32] = -fz * 4; }
     },
     /** What the last echo showed. Never where the insect is now. */
     seen(i, into = {}) {

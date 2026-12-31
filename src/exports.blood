@@ -33,11 +33,11 @@ pub fn night_start(mut n: Night, mut trees: [Tree], mut insects: [Insect], mut c
     begin(mut n, mut trees, mut insects, mut calls, seed, level)
 }
 
-/// Advance up to MAX_TICKS ticks with the same steering and return how many ran.
+/// Advance up to MAX_TICKS ticks with the same steering and return how many ran. A dive starts on the first tick only.
 @export("night_step")
-pub fn night_step(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call], steer: f64, lift: f64, hold: bool, ticks: u32) -> u32 {
+pub fn night_step(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call], steer: f64, lift: f64, hold: bool, dive: u32, ticks: u32) -> u32 {
     let count = std.num.min(ticks, MAX_TICKS)
-    for _ in 0..count { fly(mut n, trees, mut insects, mut calls, steer, lift, hold) }
+    for i in 0..count { fly(mut n, trees, mut insects, mut calls, steer, lift, hold, dive > 0 && i == 0) }
     count
 }
 

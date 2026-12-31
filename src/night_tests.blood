@@ -16,8 +16,10 @@ fn Game.on(seed: u32, level: u32) -> Game {
 }
 
 fn Game.run(mut g: Game, ticks: u32, steer: f64, lift: f64, hold: bool) {
-    for _ in 0..ticks { fly(mut g.night, g.trees, mut g.insects, mut g.calls, steer, lift, hold) }
+    for _ in 0..ticks { fly(mut g.night, g.trees, mut g.insects, mut g.calls, steer, lift, hold, false) }
 }
+
+fn Game.press_dive(mut g: Game, steer: f64) { fly(mut g.night, g.trees, mut g.insects, mut g.calls, steer, 0.0, false, true) }
 
 /// Clear the air and put her high over the pond, heading along +z.
 fn Game.quiet_air(mut g: Game) {
@@ -41,7 +43,7 @@ fn Game.put(mut g: Game, kind: u32, ahead: f64) {
 }
 
 test "the shared records have the documented sizes" {
-    assert std.mem.size_of<Night>() == 312
+    assert std.mem.size_of<Night>() == 336
     assert std.mem.size_of<Tree>() == 48
     assert std.mem.size_of<Insect>() == 160
     assert std.mem.size_of<Call>() == 64
@@ -460,7 +462,7 @@ fn Game.dive(mut g: Game) {
     g.night.owl_z = g.night.z - 14.0
 }
 
-test "the owl catches a bat that flies straight, twice is fatal, and a hard turn shakes it" {
+test "the owl catches a bat that flies straight, twice is fatal, and no turn shakes it" {
     let g = Game.on(5, 4)
     g.dive()
     for _ in 0..420 { if g.night.strikes == 0 { g.run(1, 0.0, 0.0, false) } }
@@ -469,13 +471,64 @@ test "the owl catches a bat that flies straight, twice is fatal, and a hard turn
     g.dive()
     g.run(420, 0.0, 0.0, false)
     assert g.night.state == CAUGHT
-    let t = Game.on(5, 4)
-    t.dive()
-    for _ in 0..420 {
-        let near = distance(t.night.owl_x - t.night.x, t.night.owl_z - t.night.z) < 7.0
-        t.run(1, if near { 1.0 } else { 0.0 }, 0.0, false)
+    for hard in 0..3 {
+        let t = Game.on(5, 4)
+        t.dive()
+        for _ in 0..600 { if t.night.strikes == 0 { t.run(1, hard.to_f64() - 1.0, 0.0, false) } }
+        assert t.night.strikes == 1
     }
-    assert t.night.strikes == 0 && t.night.dodged >= 1
+}
+
+/// Send the owl at her from one side, in open air.
+fn Game.attacked(from: f64) -> Game {
+    let g = Game.on(5, 4)
+    g.quiet_air()
+    for i in 0..MAX_TREES { g.trees[i] = Tree.empty() }
+    g.night.owl = PERCHED
+    g.night.owl_time = 0.0
+    g.night.owl_x = g.night.x + std.f64.sin(from) * 25.0
+    g.night.owl_y = g.night.y + 4.0
+    g.night.owl_z = g.night.z + std.f64.cos(from) * 25.0
+    g.run(2, 0.0, 0.0, false)
+    assert g.night.owl == DIVING
+    g
+}
+
+test "a dive as the owl arrives fools it from any side, and pinging never does" {
+    for way in 0..8 {
+        for lean in 0..3 {
+            let steer = lean.to_f64() - 1.0
+            let g = Game.attacked(way.to_f64() * 0.785)
+            let ticks: u32 = 0
+            while g.night.contact > 0.6 && ticks < 400 {
+                g.run(1, 0.0, 0.0, ticks % 20 < 10)
+                ticks += 1
+            }
+            assert g.night.owl == DIVING && g.night.dodged == 0
+            g.press_dive(steer)
+            assert g.night.owl == FOOLED && g.night.dodged == 1
+            if steer != 0.0 { assert g.night.slip * steer > 0.0 }
+            g.run(90, 0.0, 0.0, false)
+            assert g.night.strikes == 0 && g.night.owl == LEAVING
+        }
+    }
+}
+
+test "a dive too early fools nothing, costs a little, and she must rest before the next" {
+    let g = Game.attacked(0.0)
+    let energy = g.night.energy
+    g.press_dive(1.0)
+    assert g.night.owl == DIVING && g.night.dodged == 0 && g.night.dodge > 0.0
+    assert g.night.energy < energy - 0.9
+    g.run(30, 0.0, 0.0, false)
+    let slip = g.night.slip
+    g.press_dive(1.0)
+    assert g.night.slip < slip && g.night.dodge < 0.0
+    g.night.owl = NO_OWL
+    g.run(80, 0.0, 0.0, false)
+    assert g.night.dodge == 0.0
+    g.press_dive(1.0)
+    assert g.night.dodge > 0.0
 }
 
 test "loud calls never draw the owl in, and it leaves her alone by the barn" {

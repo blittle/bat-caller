@@ -71,6 +71,9 @@ export function openSound() {
       s.buffer = hoots[calls++ % hoots.length]; f.type = "lowpass"; f.frequency.value = 500 + 900 * near; g.gain.value = OWL * (0.25 + 0.75 * near);
       s.connect(f); f.connect(g); chain(pan * 0.8, g); s.start(t);
     }),
+    /** Her own calls coming back off the owl: higher and louder as it nears. */
+    danger: on((t, pan, near) => { const f = 620 * 2.6 ** near; sweep(f, f * 0.82, t, 0.05 + 0.13 * near, 0.07, pan, "triangle"); sweep(f * 2, f * 1.7, t + 0.07, 0.015 + 0.04 * near, 0.09, pan); }),
+    dodge: on((t, pan) => { noise(t, 0.3, 0.16, 1300, pan); noise(t + 0.06, 0.25, 0.22, 700, -pan); }),
     swoop: on((t, pan) => { noise(t, 0.35, 0.7, 500, pan); sweep(190, 95, t, 0.22, 0.5, pan, "triangle"); }),
     /** Thunder, some seconds from now. Far away, only the low rumble is left. */
     thunder: on((t, wait, pan, near) => {

@@ -10,7 +10,7 @@ const LEVEL = +(process.env.NIGHT ?? 1);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 function fly(seed, bat) {
-  let n = core.start(seed, LEVEL), hold = 0, next = 0, low = 100, goal = null, ate = 0, meals = 0, first = null, gap = 0, held = [0, 0], again = 0, dodge = 0;
+  let n = core.start(seed, LEVEL), hold = 0, next = 0, low = 100, goal = null, ate = 0, meals = 0, first = null, gap = 0, held = [0, 0], again = 0;
   const trees = core.trees();
   while (n.state === 0 || n.state === INSIDE) {
     if (n.state === INSIDE) { goal = null; core.step(0, 0, false, 1); n = core.step(0, 0, true, 1); continue; }
@@ -54,11 +54,10 @@ function fly(seed, bat) {
         again = n.time + (bat.beginner ? 0.6 : 0.3); }
       [steer, lift] = held;
     }
-    if (n.owl === DIVING) {
-      const d = Math.hypot(n.owlX - n.x, n.owlY - n.y, n.owlZ - n.z);
-      if (d < (bat.beginner ? 9 : 7)) { dodge ||= Math.sin(n.time * 9) > 0 ? 1 : -1; if (!bat.ignores && (!bat.beginner || Math.sin(seed * 3 + n.dodged * 5 + n.strikes) > -0.5)) steer = dodge; } else dodge = 0;
-    }
-    n = core.step(steer, lift, hold > 0, 4);
+    // Dive as the owl arrives. A beginner is slower, and sometimes panics and dives too soon.
+    const panics = bat.beginner && Math.sin(seed * 3 + n.dodged * 5 + n.strikes * 2) < -0.5;
+    const dive = n.owl === DIVING && !bat.ignores && n.contact < (panics ? 1.7 : bat.beginner ? 0.5 : 0.7);
+    n = core.step(steer, lift, hold > 0, 4, dive);
     if (n.midges + n.moths > meals) { meals = n.midges + n.moths; first ??= n.time; ate = n.time; }
     gap = Math.max(gap, n.time - ate);
     low = Math.min(low, n.energy);

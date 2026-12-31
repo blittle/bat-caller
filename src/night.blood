@@ -66,7 +66,7 @@ pub const MAX_CALLS: u64 = 18
 /// The first slots hold loud calls, so a burst of quiet ones never wipes them.
 pub const LOUD_SLOTS: u64 = 6
 
-/// 312 bytes: 16 f64 values, twelve u32 values, 12 f64 values, eight u32 values, then one f64.
+/// 336 bytes: 16 f64 values, twelve u32 values, 12 f64 values, eight u32 values, then four f64 values.
 @repr(C)
 pub struct Night {
     x: f64
@@ -119,6 +119,9 @@ pub struct Night {
     away: u32 // 1 once she has left the barn since the last feed
     target: u32 // 1 more than the number of the insect she is locked onto, or 0
     lock_until: f64
+    dodge: f64 // seconds left of a dive, then below 0 until she is ready for another
+    slip: f64 // sideways speed from a dodge, to her right
+    contact: f64 // seconds until a diving owl reaches her, or NO_CONTACT
 }
 
 /// 64 bytes. `reach` is 0 in an unused slot.
@@ -144,7 +147,7 @@ pub fn Night.empty() -> Night {
         wait: 0, buzz: 0, version: 1, seed: 0, skim: 0.0
         rain: 0.0, wind_x: 0.0, wind_z: 0.0, rest: 0.0
         owl_x: 0.0, owl_y: 0.0, owl_z: 0.0, owl_vx: 0.0, owl_vy: 0.0, owl_vz: 0.0, owl_time: 0.0
-        level: 1, owl: NO_OWL, perch: 0, strikes: 0, dodged: 0, feeds: 0, away: 0, target: 0, lock_until: 0.0
+        level: 1, owl: NO_OWL, perch: 0, strikes: 0, dodged: 0, feeds: 0, away: 0, target: 0, lock_until: 0.0, dodge: 0.0, slip: 0.0, contact: NO_CONTACT
     }
 }
 
@@ -401,8 +404,9 @@ fn limit(v: f64) -> f64 {
     if v > 1.0 { 1.0 } else { if v < -1.0 { -1.0 } else { if v == v { v } else { 0.0 } } }
 }
 
-/// Advance one tick. `steer` is right and `lift` is up, both from -1 to 1. Holding draws up a loud call.
-pub fn fly(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call], steer: f64, lift: f64, hold: bool) {
+/// Advance one tick. `steer` is right and `lift` is up, both from -1 to 1. Holding draws up a loud call, and
+/// `dive` drops her aside, out of an owl's way.
+priv fn fly(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call], steer: f64, lift: f64, hold: bool, dive: bool) {
     if n.state == INSIDE { stay_in(mut n, hold) }
     if n.state != OUT { return }
     n.time += DT
@@ -414,6 +418,15 @@ pub fn fly(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call]
     let up = if n.stun > 0.0 { 0.0 } else { limit(lift) }
     n.stun = std.f64.max(0.0, n.stun - DT)
     n.skim = std.f64.max(0.0, n.skim - DT)
+
+    if n.dodge > 0.0 {
+        n.dodge -= DT
+        if n.dodge <= 0.0 { n.dodge = 0.0 - DODGE_REST }
+    } else {
+        n.dodge = std.f64.min(0.0, n.dodge + DT)
+    }
+    if dive && n.dodge == 0.0 { dodge(mut n, limit(steer)) }
+    n.slip -= n.slip * 4.0 * DT
 
     let near = locked(mut n, insects)
     n.buzz = 0
@@ -448,6 +461,7 @@ pub fn fly(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call]
 
     let floor = surface(n.x, n.z)
     let above = n.y - floor
+    if n.dodge > 0.0 { want_climb = 0.0 - STEEPEST }
     if above < 1.2 { want_climb = std.f64.max(want_climb, (1.2 - above) * 0.8) }
     if above > CEILING { want_climb = std.f64.min(want_climb, -0.2) }
     n.climb += (want_climb - n.climb) * 5.0 * DT
@@ -458,8 +472,8 @@ pub fn fly(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call]
     let oldy = n.y
     let oldz = n.z
     let level = std.f64.sqrt(1.0 - n.climb * n.climb)
-    n.x += (n.fx * level * n.speed + n.wind_x) * DT
-    n.z += (n.fz * level * n.speed + n.wind_z) * DT
+    n.x += (n.fx * level * n.speed - n.fz * n.slip + n.wind_x) * DT
+    n.z += (n.fz * level * n.speed + n.fx * n.slip + n.wind_z) * DT
     n.y = std.f64.max(surface(n.x, n.z) + 0.25, n.y + n.climb * n.speed * DT)
     hit_things(mut n, trees, oldx, oldy, oldz)
     owl_lives(mut n, trees)

@@ -59,12 +59,14 @@ The first night should be easy: flying and hunting are never what makes the game
 * The night waits while she is in the barn, and she leaves when the player chooses. Coming home without milk costs nothing. In the last 15 seconds before sunrise, coming home ends the night.
 * The air holds 160 midges in 20 swarms, and 40 moths.
 * Rain shortens echoes by 30%, grounds half the insects and makes flying cost 60% more.
-* The owl can't hear her calls, because owls don't hear sounds that high. It watches from a treetop and dives. It is faster than she is but turns wider, so a hard turn as it arrives shakes it off. One strike costs 15 energy, and the second kills. It never dives near the barn.
+* The owl can't hear her calls, because owls don't hear sounds that high. It watches from a treetop and dives. It is faster than she is and follows any turn, so without a dive it nearly always strikes. One strike costs 15 energy, and the second kills. It never dives near the barn.
 * If she is still out at sunrise, a red-tailed hawk dives at her out of the sky. Nothing shakes it off, but she is safe if she reaches the barn first, which takes it about four seconds. Hawks and falcons do hunt bats by day.
-* Real owls fly almost silently. The game adds a sound and a ring as fair warning.
+* **Dive** is its own button (E or right-click with a keyboard and mouse), shown on phones only on the nights with an owl, at the bottom left. Ping is at the bottom right. She drops aside, the way she steers or else away from the owl. In the last 0.9 seconds before the owl arrives, that makes it shoot past. A dive costs 1 energy and she rests 1.1 seconds before the next, so diving too early is a mistake. Pinging never dodges.
+* Real owls fly almost silently. She hears it by her own calls coming back off it: pips that quicken and rise as it nears, from its side. A ring closes around her in step, and turns red when it is time to dive.
 
 ## Words
 
+* The page is cool white and pale blue. Crimson means danger, and nothing else.
 * Every message is one short line. Icons show energy, milk and the time until sunrise.
 * The game teaches while she flies. Each tip shows once, ever, and the settings can start them over. Warnings always show.
 * Each night ends with one fact that fits how it went. The rest, with sources, waits in the "Real bats" sheet.
