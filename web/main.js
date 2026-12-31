@@ -243,7 +243,7 @@ async function open() {
       dir = unit([Math.sin(a), -0.02, Math.cos(a)]); p = [5, 5.5, -25];
       // Calls keep sounding out the valley behind the title. Each starts before the last has crumbled, so it is never black.
       if (!flashed) flashed = Array.from({ length: LOUD_SLOTS }, () => [0, 0, 0, 0, 0, 1, 0, -99]);
-      if (clock - flashed[pulse % LOUD_SLOTS][7] > PULSE) flashed[++pulse % LOUD_SLOTS] = [...p, ...dir, 50, clock];
+      if (clock - flashed[pulse % LOUD_SLOTS][7] > PULSE) flashed[++pulse % LOUD_SLOTS] = [...p, ...dir, 90, clock];
       flash = flashed;
     } else {
       const level = Math.sqrt(1 - n.climb * n.climb);

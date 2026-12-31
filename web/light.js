@@ -54,7 +54,7 @@ float crumble(vec3 p) {
   // A line for every step in distance from where she called. Far off, where lines would blur together, there are fewer.
   float wide = clamp(fwidth(d), 0.0005, 2.0), gap = 0.35 * exp2(ceil(max(0.0, log2(wide * 7.0 / 0.35))));
   float off = abs(fract(d / gap) - 0.5) * gap, line = smoothstep(wide * 1.5, wide * 0.4, off);
-  return left * (line * 1.5 + 0.09);
+  return left * (line * 1.5 + 0.09 + 0.22 * (glow - 1.0)); // brighter echoes also fill in between the lines
 }`;
 export const SHADE = `
 uniform float dawn, mist, bolt, glow; uniform vec3 eye; // bolt: how bright lightning is right now. glow: how bright echoes are

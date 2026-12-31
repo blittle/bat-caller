@@ -26,7 +26,7 @@ NIGHT=4 node tools/balance.mjs 60    # whole nights flown by scripted bats, afte
 ## Publish
 
 ```sh
-tools/deploy.sh   # builds, then pushes the web folder to the gh-pages branch
+tools/deploy.sh   # builds, then pushes the web folder to the gh-pages branch, in a folder for each version
 ```
 
 ## Where things are
