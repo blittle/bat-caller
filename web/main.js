@@ -8,7 +8,7 @@ import { openScreens, factFor, drops } from "./screens.js";
 import "./install.js";
 import { openPup, PUP_NIGHT } from "./pup.js";
 import { openSummer, LAST_SUMMER } from "./summer.js";
-import { LAMPS, lampAt } from "./store.js";
+import { LAMPS, lampAt } from "./datacenter.js";
 
 const $ = id => document.getElementById(id);
 const DT = 1 / 60, DODGE = 0.9, PULSE = 2.4, LATE = 50;
@@ -187,7 +187,7 @@ async function open() {
     letGo(); mode = "done"; cover(); $("veil").classList.remove("on"); $("hud").classList.remove("free"); sound.rest();
     screens.lost({ home: title });
   }
-  function endFlight() { if (summer) { summer = null; $("hud").classList.remove("free"); $("veil").classList.remove("on"); } if (!free) return; free = null; sound.hushTune(); $("hud").classList.remove("free"); $("veil").classList.remove("on"); }
+  function endFlight() { if (summer) { summer = null; sound.hushMains(); $("hud").classList.remove("free"); $("veil").classList.remove("on"); } if (!free) return; free = null; sound.hushTune(); $("hud").classList.remove("free"); $("veil").classList.remove("on"); }
   function flown() {
     letGo(); mode = "done"; cover();
     screens.done({

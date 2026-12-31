@@ -1,20 +1,20 @@
 namespace batcaller
 
-// The hidden night after the pup has flown: the next summer. A warehouse with floodlights stands past the
+// The hidden night after the pup has flown: the next summer. A datacenter with floodlights stands past the
 // pond, the pond is dry, and the few insects left carry poison. Nobody can win it.
 
 pub const LAST_SUMMER: u32 = 6
 
-/// The ground past the pond is level from here on, and the store's trucks and walls stand on it.
+/// The ground past the pond is level from here on, and the datacenter's coolers and walls stand on it.
 pub const YARD_Z: f64 = 56.0
 pub const YARD_LEFT: f64 = 0.0 - 36.0
 pub const YARD_RIGHT: f64 = 86.0
 pub const YARD_BASE: f64 = 2.0
-/// She turns back this near the trucks.
+/// She turns back this near the coolers.
 const TOO_BRIGHT: f64 = 57.0
-const TRUCKS: f64 = 61.5
+const COOLERS: f64 = 61.5
 
-/// Where along the store the insects circle below the lamps.
+/// Where along the wall the insects circle below the lamps.
 const LAMPS: [f64; 3] = [2.0, 25.0, 48.0]
 const BUGS_Z: f64 = 50.0
 /// This few midges and moths are left.
@@ -34,7 +34,7 @@ const LAST_GLIDE: f64 = 7.0
 
 pub fn is_last(n: Night) -> bool { n.level == LAST_SUMMER }
 
-/// The woods made room for the store.
+/// The woods made room for the datacenter.
 pub fn clear_woods(mut trees: [Tree]) {
     for i in 0..trees.len() {
         if trees[i].z > YARD_Z - 4.0 && trees[i].x > YARD_LEFT - 2.0 && trees[i].x < YARD_RIGHT + 2.0 { trees[i].height = 0.0 }
@@ -64,10 +64,10 @@ pub fn suffer(mut n: Night) {
     n.energy -= burnt + (n.sick * 0.18 + std.f64.max(0.0, n.time - 45.0) * 0.012) * DT
 }
 
-/// Turn away from the store. Its light is far too bright for her.
+/// Turn away from the datacenter. Its light is far too bright for her.
 pub fn shy_away(mut n: Night) {
     if n.z > TOO_BRIGHT && n.fz > -0.5 { n.rotate((if n.fx > 0.0 { 1.0 } else { -1.0 }) * 4.6 * DT) }
-    n.z = std.f64.min(n.z, TRUCKS)
+    n.z = std.f64.min(n.z, COOLERS)
 }
 
 /// Her strength is gone. She glides toward the pond she knew, and comes down.

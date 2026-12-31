@@ -6,7 +6,7 @@ import { openWorld } from "./world.js";
 import { openOwl } from "./owl.js";
 import { openAir } from "./air.js";
 import { openLight } from "./light.js";
-import { openHalos, lampAt } from "./store.js";
+import { openHalos, lampAt } from "./datacenter.js";
 import { LOUD_SLOTS } from "./core.js";
 
 export function openDrawing(canvas, core, photos, stars, milkyWay) {

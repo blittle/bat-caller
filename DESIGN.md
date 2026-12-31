@@ -79,14 +79,14 @@ The first night should be easy: flying and hunting are never what makes the game
 
 "Fly again" after the pup's flight leads to a sixth night, and nothing else does. The home screen never shows it, and it is never saved. It is the next summer in the same valley, and it starts like any other night. Each harm gets its own moment:
 
-1. **Light.** At about 14 seconds, or sooner if she flies out, five cold floodlights come on one by one on a new warehouse past the pond. The stars go out. For the first time the player sees the valley by light and not by echo.
+1. **Light.** At about 14 seconds, or sooner if she flies out, five cold floodlights come on one by one on a new datacenter past the pond. The stars go out. For the first time the player sees the valley by light and not by echo.
 2. **Drought.** The light shows cracked mud where the water was, and straw-colored grass.
 3. **Poison.** The last 16 midges and 9 moths circle below the lamps. A meal fills the bar, then the bar turns a sick green and drops by 1.35 times what the meal gave. Each meal also leaves her slower and harder to steer.
 
 * The bar stops at 60, so the mark at 65 stays out of reach. If she eats nothing, hunger grows after 45 seconds. Either way she comes down within about two minutes, most often on the dry pond.
 * The pup calls three times, and nobody answers.
 * The panel gives one line to each cause. "Try to change it" opens ways to help, with sources. The poison is much faster than in real life. The "Real bats" sheet does not mention this night, so it stays a surprise.
-* A warehouse stands for globalization: goods from far away, open all night.
+* The datacenter stands for globalization: it serves people far away, and it never sleeps. Its cooling fans drone all night, louder as she comes near.
 * The rules are in `src/summer.blood`.
 
 ## Words

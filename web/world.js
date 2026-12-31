@@ -3,7 +3,7 @@
 import { program, buffer, vao, attr } from "./gl.js";
 import { sprigs, tufts } from "./photos.js";
 import { NOISE, HEARD, MEMORY, CRUMBLE, SHADE, SHADOW, KEY, lightUniforms } from "./light.js";
-import { FLOOD, FLOOD_FROM, STORE_LOOK, buildStore } from "./store.js";
+import { FLOOD, FLOOD_FROM, CENTER_LOOK, buildCenter } from "./datacenter.js";
 
 export const BARN = { x: 0, z: -70, hw: 6, hl: 9, base: 2, wall: 6, ridge: 10 };
 const POND = { x: 25, z: 30, r: 24 };
@@ -18,8 +18,8 @@ void main() { p = a; normal = n; st = uv; what = extra.x; hollow = extra.y; gl_P
 const SOLID_FS = `#version 300 es
 precision highp float;
 in vec3 p, normal; in vec2 st; in float hollow; flat in float what; out vec4 o;
-uniform sampler2D meadow, litter, bark, planks, roof; uniform vec4 roost[4]; uniform vec3 hatch;
-${NOISE}${HEARD}${SHADE}${FLOOD}${SHADOW}${MEMORY}${CRUMBLE}${STORE_LOOK}
+uniform sampler2D meadow, litter, bark, planks, roof; uniform vec4 roost[4]; uniform vec3 hatch; uniform float clock;
+${NOISE}${HEARD}${SHADE}${FLOOD}${SHADOW}${MEMORY}${CRUMBLE}${CENTER_LOOK}
 vec3 raw(sampler2D t, vec2 uv) { vec3 c = texture(t, uv).rgb; return c * c; }
 // Treat dark parts of a photo as hollows, so its grain catches the light.
 vec3 bump(sampler2D t, vec2 uv, vec3 n, float deep) {
@@ -46,6 +46,7 @@ float shaded(vec3 q) {
 void main() {
   vec3 n = normalize(normal); float still = remembered(p, n, what < 0.5 ? 0.7 : 0.25);
   if (what > 6.5 && what < 7.5) { float on = 0.0; for (int i = 0; i < 5; i++) if (abs(p.x - LAMPS[i].x) < 2.0) on = lampOn(i); o = vec4(mix(vec3(0.02), vec3(1.0), on), 1.0); return; }
+  if (what > 9.5) { o = vec4(finish(racks(st, clock) * smoothstep(0.0, 0.2, flood), vec3(0.0), p), 1.0); return; }
   if (dawn + bolt + moon + flood + still < 0.002) { o = vec4(finish(vec3(0.0), vec3(0.0), p), 1.0); return; }
   vec3 c; float open = hollow;
   if (what < 0.5) {
@@ -81,6 +82,7 @@ void main() {
     c = mix(vec3(0.17, 0.18, 0.185), raw(roof, st) * 1.2, rust * 0.85); c *= 0.8 + 0.35 * noise(p.xz * 7.0);
     n = normalize(n + vec3(0.0, 0.0, 0.42) * sin(p.z * 41.0));
   } else if (what < 4.5) { c = vec3(0.004); open = 0.1;
+  } else if (what > 8.5) { c = fan(st, p, clock);
   } else if (what > 7.5) { c = vec3(0.20, 0.21, 0.22) * (0.8 + 0.3 * noise(p.xy * 0.8)) * mix(0.55, 1.0, smoothstep(0.02, 0.06 + fwidth(p.y), abs(fract(p.y / 0.55) - 0.5) * 0.55));
   } else if (what > 5.5) { c = wall(st, n);
   } else {
@@ -303,7 +305,7 @@ function build(core, light, late) {
     face([at(1.05, a, F + 0.12), at(1.05, b, F + 0.12), at(0.79, b, F + 0.12), at(0.79, a, F + 0.12)], [0, 0, 1], [[u, 0], [u, L], [u + W, L], [u + W, 0]], TRIM);
     for (const [r, e] of [[1.05, 1], [0.79, -1]]) face([at(r, a, F + 0.12), at(r, b, F + 0.12), at(r, b, F), at(r, a, F)], [e * Math.cos(m), e * Math.sin(m), 0], [[u, 0], [u, L], [u + 0.05, L], [u + 0.05, 0]], TRIM, 0.6);
   }
-  if (late) buildStore(face, HOLE);
+  if (late) buildCenter(face, HOLE);
   return { solid: new Float32Array(v), index: new Uint32Array(ix), leaf: new Float32Array(leaf), reed: new Float32Array(reed), high };
 }
 
@@ -328,7 +330,7 @@ export function openWorld(gl, core, photos, corners, light) {
   const sprig = sheet(sprigs(photos)), tuft = sheet(tufts(photos));
   const bind = (prog, name, unitNo, t) => { gl.activeTexture(gl.TEXTURE0 + unitNo); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(prog.u(name), unitNo); };
 
-  /** The meadow as it is now, or as it is a year later, with the store. */
+  /** The meadow as it is now, or as it is a year later, with the datacenter. */
   const settle = late => {
     const made = build(core, light, late), solidBuf = buffer(gl, made.solid), solidVao = vao(gl, () => {
       gl.bindBuffer(gl.ARRAY_BUFFER, solidBuf);

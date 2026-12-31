@@ -39,5 +39,5 @@ tools/deploy.sh   # builds, then pushes the web folder to the gh-pages branch, i
 * `web/storm.js` decides when lightning strikes in the rain. It only changes what you see and hear, not the rules. Thunder follows by the real speed of sound. A strike never flashes more than twice, and with reduced motion turned on it is a soft glow.
 * `web/bat.js` draws the bat, and `web/sky.js` the sky. Star positions, brightness and color come from the [Yale Bright Star Catalog](http://tdc-www.harvard.edu/catalogs/bsc5.html), packed by `tools/stars.py`. The Milky Way is [NASA's Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851), prepared by `tools/milkyway.sh`. Credit: NASA/Goddard Space Flight Center Scientific Visualization Studio, with data from ESA's Gaia, Hipparcos and Tycho.
 * `web/pup.js` plays the pup's first flight on night 5, and `web/music.js` its lullaby. Add `?ending` to the address to see it at once, or `?ending=16` to start 16 seconds into the flight.
-* `web/summer.js` runs the hidden night that follows, and `web/store.js` draws its warehouse and floodlights. `?ending=dark` starts it at once.
+* `web/summer.js` runs the hidden night that follows, and `web/datacenter.js` draws its datacenter and floodlights. `?ending=dark` starts it at once.
 * Add `?night=4` to the address to start on the fourth night, and `&seed=7` to choose its insects.

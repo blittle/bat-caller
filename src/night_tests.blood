@@ -724,7 +724,7 @@ test "nobody wins the last night, whether she eats or not" {
     }
 }
 
-test "the store keeps her out, and she comes down on the dry pond" {
+test "the datacenter keeps her out, and she comes down on the dry pond" {
     let g = Game.on(3, LAST_SUMMER)
     g.night.x = 25.0
     g.night.z = 40.0

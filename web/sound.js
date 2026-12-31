@@ -44,9 +44,10 @@ export function openSound() {
       rain.buffer = hiss; rain.loop = true; h.type = "highpass"; h.frequency.value = 2600; wet.gain.value = 0;
       rain.connect(h); h.connect(wet); wet.connect(out); rain.start();
       field = ctx.createGain(); field.gain.value = 0; field.connect(out);
-      // The hum of floodlights: the mains, at twice 60 Hz, and a little above it.
+      // The datacenter: the drone of the mains, at twice 60 Hz and above, two motors a little out of tune, and rushing fans.
       mains = ctx.createGain(); mains.gain.value = 0; mains.connect(out);
-      for (const [hz, loud, type] of [[120, 1, "sine"], [240, 0.45, "triangle"], [360, 0.18, "sawtooth"]]) { const o = ctx.createOscillator(), v = ctx.createGain(); o.type = type; o.frequency.value = hz; v.gain.value = loud; o.connect(v); v.connect(mains); o.start(); }
+      for (const [hz, loud, type] of [[120, 0.7, "sine"], [118.3, 0.5, "sine"], [240, 0.4, "triangle"], [237.1, 0.3, "triangle"], [487, 0.10, "sawtooth"]]) { const o = ctx.createOscillator(), v = ctx.createGain(); o.type = type; o.frequency.value = hz; v.gain.value = loud; o.connect(v); v.connect(mains); o.start(); }
+      for (const [hz, loud, q] of [[330, 2.2, 0.5], [1250, 0.8, 0.8]]) { const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), v = ctx.createGain(); s.buffer = hiss; s.loop = true; b.type = "bandpass"; b.frequency.value = hz; b.Q.value = q; v.gain.value = loud; s.connect(b); b.connect(v); v.connect(mains); s.start(0, loud % 1); }
       recordings();
     },
     rest: () => ctx?.suspend(),
@@ -65,6 +66,8 @@ export function openSound() {
     midge: on(t => noise(t, 0.12, 0.035, 3600)),
     moth: on(t => { noise(t, 0.3, 0.07, 1500); noise(t + 0.09, 0.22, 0.06, 1900); noise(t + 0.17, 0.16, 0.05, 1600); }),
     flutter: on((t, pan) => { for (let i = 0; i < 6; i++) noise(t + i * 0.035, 0.09, 0.02, 850, pan); }),
+    /** Stop the drone at once, even while the sound rests. */
+    hushMains() { if (mains) { mains.gain.cancelScheduledValues(0); mains.gain.setValueAtTime(0, ctx.currentTime); } },
     /** A floodlight switching on, somewhere to the side. */
     clunk: on((t, pan) => { noise(t, 0.3, 0.09, 260, pan); sweep(95, 60, t, 0.28, 0.16, pan); noise(t + 0.03, 0.05, 0.35, 2400, pan); }),
     /** The food was bad. */
