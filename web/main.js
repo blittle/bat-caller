@@ -5,6 +5,7 @@ import { openDrawing } from "./draw.js";
 import { openSound } from "./sound.js";
 import { openStorm } from "./storm.js";
 import { openScreens, factFor, drops } from "./screens.js";
+import "./install.js";
 
 const $ = id => document.getElementById(id);
 const DT = 1 / 60, DODGE = 0.9, PULSE = 2.4, LATE = 50;

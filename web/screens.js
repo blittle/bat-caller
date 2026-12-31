@@ -1,5 +1,6 @@
 // The words and the panels: home, pause, the end of a night, and the two sheets.
 // Keep every line short. Sources and credits live in the "Real bats" sheet.
+import { installer } from "./install.js";
 const $ = id => document.getElementById(id);
 
 const svg = body => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
@@ -87,7 +88,8 @@ export function openScreens(settings, touch) {
   function openPrefs() {
     const flip = (id, label, on) => `<label class="line"><span>${label}</span><input type="checkbox" role="switch" id="${id}"${on ? " checked" : ""}></label>`;
     openSheet("Settings", `<div class="group">${flip("sound", "Sound", settings.sound.get())}${flip("tips", "Tips", settings.tips.get())}${document.fullscreenEnabled ? flip("full", "Full screen", !!document.fullscreenElement) : ""}
-      <div class="line" role="radiogroup" aria-label="Echoes last"><span>Echoes last</span><div class="choice">${[[0.6, "Short"], [1, "Normal"], [2.2, "Long"]].map(([v, t]) => `<label><input type="radio" name="linger" value="${v}"${settings.linger.get() === v ? " checked" : ""}><span>${t}</span></label>`).join("")}</div></div></div>`);
+      ${installer.ready ? `<button class="line" id="install"><span>Install the app</span></button>` : ""}<div class="line" role="radiogroup" aria-label="Echoes last"><span>Echoes last</span><div class="choice">${[[0.6, "Short"], [1, "Normal"], [2.2, "Long"]].map(([v, t]) => `<label><input type="radio" name="linger" value="${v}"${settings.linger.get() === v ? " checked" : ""}><span>${t}</span></label>`).join("")}</div></div></div>`);
+    if ($("install")) $("install").onclick = () => { sheet.close(); installer.ask(); };
     $("sound").onchange = e => settings.sound.set(e.target.checked);
     $("tips").onchange = e => settings.tips.set(e.target.checked);
     for (const r of sheet.querySelectorAll("[name=linger]")) r.onchange = () => settings.linger.set(+r.value);

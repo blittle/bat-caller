@@ -106,7 +106,7 @@ pub fn fill_air(mut n: Night, trees: [Tree], mut insects: [Insect]) {
             insects[i].swarm = (i / PER_SWARM).to_u32()
         } else {
             insects[i].kind = MOTH
-            insects[i].swarm = (i % 2).to_u32()
+            insects[i].swarm = (i % 6).to_u32()
         }
         insects[i].arrive(mut n, trees)
     }
@@ -148,10 +148,10 @@ pub fn Insect.hear(mut b: Insect, mut n: Night) {
     b.dodge = if n.roll() < 0.5 { -1.0 } else { 1.0 }
 }
 
-fn Insect.sits_out(b: Insect) -> bool { b.swarm % 2 == 1 }
+fn Insect.sits_out(b: Insect) -> bool { b.swarm % 6 != 0 }
 
 pub fn Insect.live(mut b: Insect, mut n: Night, trees: [Tree]) {
-    // Rain grounds half of them until it passes.
+    // Rain grounds about four in five of them until it passes.
     if n.rain > 0.5 && b.state != GONE && b.seen_at < n.time - 1.0 && b.sits_out() { b.state = GONE }
     if b.state == GONE {
         if n.rain > 0.3 && b.sits_out() { return }

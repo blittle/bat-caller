@@ -95,6 +95,7 @@ kbd { display: inline-block; min-width: 34px; margin: 0 2px; padding: 4px 10px; 
 .body h3 { margin: 22px 8px 8px; color: var(--soft); font-size: 14px; font-weight: 600; }
 .group { border-radius: 18px; background: var(--fill); overflow: hidden; }
 .line { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 16px; color: inherit; text-decoration: none; cursor: default; } .line + .line { border-top: 1px solid #eef2fa14; } .line > span { flex: 1; } .line small { color: var(--soft); font-size: 15px; text-align: right; } .line svg { width: 20px; color: var(--soft); } a.line:active { background: var(--fill); } .line:focus-visible { outline-offset: -3px; border-radius: 18px; }
+button.line { width: 100%; text-align: left; font: inherit; cursor: pointer; }
 [role=switch] { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 52px; height: 32px; margin: 0; border-radius: 16px; background: #eef2fa33; transition: background .2s; }
 [role=switch]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: transform .2s; }
 [role=switch]:checked { background: #4f86e8; } [role=switch]:checked::after { transform: translateX(20px); }

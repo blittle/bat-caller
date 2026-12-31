@@ -28,10 +28,13 @@ if [ -n "$old" ]; then
   done
 fi
 # The top folder holds the page and what other sites link to. The page takes all else from its version.
-for f in app.webmanifest icon.svg icon-180.png icon-192.png icon-512.png share.jpg; do put "$(git rev-parse "$web:$f")" "$f"; done
+for f in app.webmanifest icon.svg icon-180.png icon-192.png icon-512.png share.jpg shot-wide.jpg shot-tall.jpg; do put "$(git rev-parse "$web:$f")" "$f"; done
 page=$(sed -e "s|^<meta charset=\"utf-8\">|&\n<base href=\"v/$name/\">|" -E -e 's#href="(app.webmanifest|icon[^"]*)"#href="../../\1"#' web/index.html)
 case $page in *"<base href=\"v/$name/\">"*) ;; *) echo "The page has no place for its version." >&2; exit 1 ;; esac
 put "$(printf '%s\n' "$page" | git hash-object -w --stdin)" index.html
+# What the service worker keeps on the device: this version, and the files an installed app needs.
+files=$( (git ls-tree -r --name-only "$web" | grep -vE '^(index.html|sw.js|app.webmanifest|icon.*|share.jpg|shot-.*)$' | sed "s|^|v/$name/|"; printf '%s\n' app.webmanifest icon.svg icon-192.png) | sed 's|.*|"&",|' | tr -d '\n')
+put "$(sed -e "s|^const VERSION = .*|const VERSION = \"$name\";|" -e "s|^const FILES = .*|const FILES = [$files];|" web/sw.js | git hash-object -w --stdin)" sw.js
 put "$(git hash-object -w --stdin </dev/null)" .nojekyll
 tree=$(git write-tree)
 if [ -n "$DRY" ]; then echo "$tree"; exit; fi # DRY=1 builds the site but does not publish it

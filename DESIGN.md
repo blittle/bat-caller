@@ -59,7 +59,7 @@ The first night should be easy: flying and hunting are never what makes the game
 * A feed costs 36 energy, so even from full she must hunt again before the next.
 * The night waits while she is in the barn, and she leaves when the player chooses. Coming home without milk costs nothing. In the last 15 seconds before sunrise, coming home ends the night.
 * The air holds 160 midges in 20 swarms, and 40 moths.
-* Rain shortens echoes by 30%, grounds half the insects and makes flying cost 60% more.
+* Rain shortens echoes by 30%, grounds about four in five insects and makes flying cost 60% more.
 * The owl can't hear her calls, because owls don't hear sounds that high. It watches from a treetop and dives. It is faster than she is and follows any turn, so without a dive it nearly always strikes. One strike costs 15 energy, and the second kills. It never dives near the barn.
 * If she is still out at sunrise, a red-tailed hawk dives at her out of the sky. Nothing shakes it off, but she is safe if she reaches the barn first, which takes it about four seconds. Hawks and falcons do hunt bats by day.
 * **Dive** is its own button (E or right-click with a keyboard and mouse), shown on phones only on the nights with an owl, at the bottom left. Ping is at the bottom right. She drops aside, the way she steers or else away from the owl. In the last 0.9 seconds before the owl arrives, that makes it shoot past. A dive costs 1 energy and she rests 1.1 seconds before the next, so diving too early is a mistake. Pinging never dodges.

@@ -449,6 +449,29 @@ test "without enough milk she keeps it, and only near sunrise does coming home e
     assert g.night.state == HOME && g.night.feeds == 0
 }
 
+fn Game.flying(g: Game) -> u32 {
+    let count: u32 = 0
+    for i in 0..g.insects.len() { if g.insects[i].state == FLYING { count += 1 } }
+    count
+}
+
+test "rain grounds most insects, and they come back after it" {
+    let g = Game.on(5, 3)
+    g.night.time = 40.0
+    g.run(1, 0.0, 0.0, false)
+    let dry = g.flying()
+    let wet = dry
+    for _ in 0..100 {
+        g.night.energy = 60.0
+        g.night.state = OUT
+        g.run(60, 0.4, 0.0, false)
+        if g.night.rain > 0.9 && g.flying() < wet { wet = g.flying() }
+    }
+    assert dry > 190
+    assert wet > 20 && wet < 50
+    assert g.night.rain < 0.1 && g.flying() > 180
+}
+
 test "wind pushes her, and rain shortens echoes and costs energy" {
     let g = Game.on(5, 3)
     g.quiet_air()
