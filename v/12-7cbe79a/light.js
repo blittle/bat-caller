@@ -4,6 +4,7 @@
 export const CALLS = 18;
 /** Map reach compared with the reach in the rules, how wide the call opens, and how long it lasts in seconds. */
 export const LOUD = { reach: 1.6, from: -0.1, to: 0.45, life: 2.7, gain: 1.0 }, QUIET = { reach: 1.0, from: 0.2, to: 0.8, life: 0.75, gain: 0.16 };
+export const MOON = (v => v.map(x => x / Math.hypot(...v)))([-0.66, 0.52, 0.50]);
 export const KEY = (v => v.map(x => x / Math.hypot(...v)))([-0.62, 0.62, -0.42]);
 const v3 = a => `vec3(${a.map(x => x.toFixed(4)).join(",")})`;
 
@@ -57,8 +58,9 @@ float crumble(vec3 p) {
   return left * (line * 1.5 + 0.09 + 0.22 * (glow - 1.0)); // brighter echoes also fill in between the lines
 }`;
 export const SHADE = `
-uniform float dawn, mist, bolt, glow; uniform vec3 eye; // bolt: how bright lightning is right now. glow: how bright echoes are
-const vec3 KEY = ${v3(KEY)}, SUN = vec3(0.77, 0.26, -0.58), PALE = vec3(0.70, 0.84, 1.0);
+uniform float dawn, mist, bolt, glow, moon; uniform vec3 eye; // bolt: how bright lightning is right now. glow: how bright echoes are
+const vec3 KEY = ${v3(KEY)}, SUN = vec3(0.77, 0.26, -0.58), PALE = vec3(0.70, 0.84, 1.0), MOON = ${v3(MOON)};
+float moonlit = 1.0; // how much of the moon reaches this spot. Only the film at the barn has a moon.
 vec3 film(vec3 c) {
   // In dim light the eye sees less color, and more blue than red.
   float l = dot(c, vec3(0.25, 0.62, 0.13)); c = mix(vec3(l) * vec3(0.84, 0.99, 1.22), c, 0.35 + 0.45 * min(dawn, 1.3)) * 1.05;
@@ -67,6 +69,7 @@ vec3 film(vec3 c) {
 /** Dawn and lightning on a surface. Calls add nothing here. shade is how much of the brighter sky reaches it, hollow how open it is. */
 vec3 light(vec3 n, float shade, float hollow) {
   return dawn * (vec3(0.115, 0.125, 0.17) * (0.55 + 0.45 * n.y) * hollow + vec3(0.17, 0.095, 0.06) * max(0.0, dot(n, SUN)) * (0.4 + 0.6 * hollow))
+    + moon * (vec3(0.055, 0.070, 0.100) * hollow + vec3(0.92, 0.97, 1.08) * max(0.0, dot(n, MOON)) * moonlit)
     + bolt * vec3(0.80, 0.90, 1.15) * (0.32 * (0.55 + 0.45 * n.y) * hollow + 1.25 * max(0.0, dot(n, KEY)) * shade);
 }
 /** c: the lit surface. ghost: echoes on top of it, which have no color of their own. */
@@ -82,11 +85,11 @@ vec3 shadowSpot(vec3 p) { return (shadowAt * vec4(p, 1.0)).xyz * 0.5 + 0.5; }`;
 export function lightUniforms(gl, prog, lit) {
   gl.uniform1i(prog.u("heard"), lit.count); gl.uniform1f(prog.u("now"), lit.now);
   if (lit.count) { gl.uniform4fv(prog.u("callPos"), lit.pos, 0, lit.count * 4); gl.uniform4fv(prog.u("callDir"), lit.dir, 0, lit.count * 4); gl.uniform4fv(prog.u("callHow"), lit.how, 0, lit.count * 4); }
-  gl.uniform1f(prog.u("dawn"), lit.dawn); gl.uniform1f(prog.u("mist"), lit.mist); gl.uniform1f(prog.u("bolt"), lit.bolt); gl.uniform1f(prog.u("glow"), lit.glow); gl.uniform3fv(prog.u("eye"), lit.eye);
+  gl.uniform1f(prog.u("dawn"), lit.dawn); gl.uniform1f(prog.u("mist"), lit.mist); gl.uniform1f(prog.u("bolt"), lit.bolt); gl.uniform1f(prog.u("glow"), lit.glow); gl.uniform1f(prog.u("moon"), lit.moon); gl.uniform3fv(prog.u("eye"), lit.eye);
 }
 
 export function openLight(core, loudSlots) {
-  const lit = { count: 0, now: 0, pos: new Float32Array(CALLS * 4), dir: new Float32Array(CALLS * 4), how: new Float32Array(CALLS * 4), dawn: 0, bolt: 0, glow: 1, mist: 0, eye: [0, 0, 0], maps: [] };
+  const lit = { count: 0, now: 0, pos: new Float32Array(CALLS * 4), dir: new Float32Array(CALLS * 4), how: new Float32Array(CALLS * 4), dawn: 0, bolt: 0, glow: 1, moon: 0, roost: null, mist: 0, eye: [0, 0, 0], maps: [] };
   return (now, linger, extra) => {
     lit.count = 0; lit.now = now; lit.maps = [];
     const loud = [], add = (c, k, slot = 0) => {

@@ -1,18 +1,23 @@
 // The little brown bat. Her own space is x right, y up, z forward, in game meters, drawn about four
 // times life size so she can be read on screen. Proportions follow Myotis lucifugus.
 import { program, buffer, vao, attr } from "./gl.js";
+import { MOON } from "./light.js";
 
 const NOISE = `
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y); }`;
 // Starlight from above, a cool skylight, and the sunrise when it comes.
 const LIGHT = `
-uniform vec3 eye, ahead; uniform float dawn, bolt;
-const vec3 HIGH = vec3(-0.35, 0.86, -0.37), SUN = vec3(0.77, 0.26, -0.58);
+uniform vec3 eye, ahead, HIGH; uniform float dawn, bolt, moon, fade;
+const vec3 SUN = vec3(0.77, 0.26, -0.58);
 vec3 lit(vec3 n) {
+  // By the barn the moon is low and to one side, so one side of her is dark.
+  if (moon > 0.0) return moon * (vec3(0.075, 0.090, 0.125) * (0.7 + 0.3 * n.y) + vec3(1.75, 1.80, 1.90) * smoothstep(-0.15, 1.0, dot(n, HIGH))) + bolt * vec3(0.5, 0.55, 0.65);
   return vec3(0.23, 0.26, 0.33) * (0.55 + 0.45 * n.y) + vec3(1.02, 1.0, 0.98) * max(0.0, dot(n, HIGH) * 0.8 + 0.2)
     + bolt * vec3(1.0, 1.15, 1.45) * (0.35 + 1.3 * max(0.0, n.y)) + dawn * vec3(1.1, 0.62, 0.42) * max(0.0, dot(n, SUN) * 0.7 + 0.3);
-}`;
+}
+// Moonlight is too dim for the eye to see much color.
+vec3 dusk(vec3 c) { return moon > 0.0 ? mix(dot(c, vec3(0.3, 0.55, 0.15)) * vec3(0.92, 0.98, 1.10), c, 0.42) : c; }`;
 const SKIN_VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec3 a; layout(location=1) in vec3 n; layout(location=2) in vec2 uv; layout(location=3) in float kind;
@@ -50,7 +55,7 @@ void main() {
   }
   float edge = pow(1.0 - max(0.0, dot(n, v)), 3.0);
   c += shine * pow(max(0.0, dot(n, normalize(v + HIGH))), tight) * vec3(0.8, 0.9, 1.0) + edge * vec3(0.035, 0.042, 0.06);
-  o = vec4(pow(c * 0.92, vec3(0.86)), 1.0);
+  o = vec4(pow(dusk(c) * 0.92, vec3(0.86)), fade);
 }`;
 // Fur: the body drawn many times, each layer a little farther out, keeping only the hairs that reach it.
 const LAYERS = 22;
@@ -72,7 +77,7 @@ ${NOISE}${LIGHT}
 void main() {
   // Hairs are long and thin, and clump at the tips. Bend the strands so they never line up in rows.
   float around = st.x + (noise(st * vec2(14.0, 22.0)) - 0.5) * 0.045;
-  float clump = noise(vec2(around * 38.0, st.y * 17.0));
+  float clump = noise(vec2(around * 38.0, st.y * 17.0)); if (moon > 0.0) clump = mix(clump, noise(vec2(around * 95.0, st.y * 26.0)), 0.6);
   float hair = noise(vec2(around * 210.0, st.y * 34.0 + 5.0)) * 0.6 + noise(vec2(around * 430.0 + 9.0, st.y * 60.0)) * 0.4;
   float tall = clamp(0.12 + 1.15 * hair * (0.7 + 0.5 * clump), 0.0, 1.0);
   float a = layer < 0.02 ? 1.0 : smoothstep(0.0, 0.22, tall - layer * 0.9);
@@ -85,7 +90,7 @@ void main() {
   float along = dot(t, normalize(v + HIGH));
   c += pow(sqrt(max(0.0, 1.0 - along * along)), 26.0) * layer * vec3(0.15, 0.125, 0.10) * max(0.0, n.y * 0.6 + 0.4);
   c += pow(1.0 - max(0.0, dot(n, v)), 2.5) * layer * vec3(0.05, 0.055, 0.07);
-  o = vec4(pow(c * 0.92, vec3(0.86)), a);
+  o = vec4(pow(dusk(c) * 0.92, vec3(0.86)), a * fade);
 }`;
 
 const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -98,21 +103,29 @@ const REST = {
   bend3: [0.345, 0.012, 0.074], tip3: [0.480, 0.000, -0.030], bend4: [0.300, 0.010, -0.018], tip4: [0.372, 0.000, -0.128],
   bend5: [0.232, 0.008, -0.050], tip5: [0.236, 0.000, -0.158], knee: [0.052, -0.008, -0.140], ankle: [0.078, -0.012, -0.192],
 };
+// Right wing folded, as she hangs from a wall: the forearm along her side, the fingers laid back under it.
+const FOLDED = {
+  shoulder: [0.036, 0.012, 0.066], elbow: [0.064, 0.002, -0.052], wrist: [0.054, 0.002, 0.082], thumb: [0.058, 0.000, 0.108],
+  bend3: [0.069, -0.008, -0.004], tip3: [0.056, -0.014, -0.090], bend4: [0.065, -0.013, 0.000], tip4: [0.050, -0.017, -0.082],
+  bend5: [0.059, -0.016, 0.004], tip5: [0.043, -0.019, -0.074], knee: [0.046, -0.010, -0.150], ankle: [0.034, -0.020, -0.200],
+};
 const S = 14, T = 12, SIDES = 6;
 
 /** Move the joints for this moment of the wingbeat. Down with the wing spread, up with it part folded. */
-function pose(phase, power) {
-  const lift = 0.10 + 0.72 * power * Math.cos(phase), whip = 0.50 * power * Math.cos(phase - 1.15);
+function pose(phase, power, open = 1) {
+  power *= open;
+  const lift = 0.10 * open + 0.72 * power * Math.cos(phase), whip = 0.50 * power * Math.cos(phase - 1.15);
   const fold = 0.62 * power * Math.max(0, -Math.sin(phase)) ** 1.3, J = {};
   const turn = (p, o, angle, i, j) => { const c = Math.cos(angle), s = Math.sin(angle), x = p[i] - o[i], y = p[j] - o[j], q = [...p]; q[i] = o[i] + x * c - y * s; q[j] = o[j] + x * s + y * c; return q; };
   const hand = ["thumb", "bend3", "tip3", "bend4", "tip4", "bend5", "tip5"];
-  for (const k in REST) J[k] = [...REST[k]];
+  for (const k in REST) J[k] = lerp(FOLDED[k], REST[k], open);
+  const wristAt = J.wrist, shoulderAt = J.shoulder;
   for (const k of hand) {
-    J[k] = turn(J[k], REST.wrist, -fold * (k.endsWith("5") ? 0.35 : k.endsWith("4") ? 0.7 : 1), 0, 2);
-    J[k] = turn(J[k], REST.wrist, whip * (k === "thumb" ? 0.4 : 1), 0, 1);
+    J[k] = turn(J[k], wristAt, -fold * (k.endsWith("5") ? 0.35 : k.endsWith("4") ? 0.7 : 1), 0, 2);
+    J[k] = turn(J[k], wristAt, whip * (k === "thumb" ? 0.4 : 1), 0, 1);
   }
-  for (const k of ["elbow", "wrist", ...hand]) { J[k] = turn(J[k], REST.shoulder, fold * 0.18, 0, 2); J[k] = turn(J[k], REST.shoulder, lift, 0, 1); }
-  J.billow = 0.030 * power * Math.sin(phase) + 0.012;
+  for (const k of ["elbow", "wrist", ...hand]) { J[k] = turn(J[k], shoulderAt, fold * 0.18, 0, 2); J[k] = turn(J[k], shoulderAt, lift, 0, 1); }
+  J.billow = 0.030 * power * Math.sin(phase) + 0.012 * open;
   return J;
 }
 
@@ -177,7 +190,7 @@ export function openBat(gl) {
       return [0.021 + t * 0.017 + a * w, 0.038 + t * 0.052, 0.131 - 0.010 * t + a * a * 0.012 - t * t * 0.004];
     }), 2, 8, 8);
   }
-  const build = (phase, power) => { at = 0; const J = pose(phase, power); wing(J, 1); wing(J, -1); };
+  const build = (phase, power, open) => { at = 0; const J = pose(phase, power, open); wing(J, 1); wing(J, -1); };
   build(0, 1); building = false;
   const data = new Float32Array(verts.length), skinBuf = buffer(gl, data, gl.DYNAMIC_DRAW), skinCount = index.length;
   const skinVao = vao(gl, () => {
@@ -208,17 +221,17 @@ export function openBat(gl) {
 
   const turn = new Float32Array(9);
   return {
-    draw({ at: where, right, up, dir, phase, power }, { vp, eye, dawn, bolt, now }) {
-      build(phase, power); data.set(verts);
+    draw({ at: where, right, up, dir, phase, power, size = 1, shine = 0, open = 1, fade = 1 }, { vp, eye, dawn, bolt, moon = 0, now }) {
+      build(phase, power, open); data.set(verts);
       gl.bindBuffer(gl.ARRAY_BUFFER, skinBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
       // The body rides up as the wings push down.
-      const bob = -0.022 * power * Math.cos(phase), spot = where.map((v, i) => v + up[i] * bob);
-      turn.set([...right, ...up, ...dir]);
+      const bob = -0.022 * size * power * Math.cos(phase), spot = where.map((v, i) => v + up[i] * bob);
+      turn.set([...right, ...up, ...dir].map(x => x * size));
       gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       for (const [prog, mesh, count, layers] of [[skin, skinVao, skinCount, 0], [fur, bodyVao, bodyIndex.length, LAYERS]]) {
         gl.useProgram(prog.p);
         gl.uniformMatrix4fv(prog.u("vp"), false, vp); gl.uniformMatrix3fv(prog.u("turn"), false, turn); gl.uniform3fv(prog.u("at"), spot);
-        gl.uniform3fv(prog.u("eye"), eye); gl.uniform3fv(prog.u("ahead"), dir); gl.uniform1f(prog.u("dawn"), dawn); gl.uniform1f(prog.u("bolt"), bolt);
+        gl.uniform3fv(prog.u("eye"), eye); gl.uniform3fv(prog.u("ahead"), dir); gl.uniform1f(prog.u("dawn"), dawn); gl.uniform1f(prog.u("moon"), moon); gl.uniform1f(prog.u("fade"), fade); gl.uniform3fv(prog.u("HIGH"), moon ? MOON : [-0.35, 0.86, -0.37]); gl.uniform1f(prog.u("bolt"), bolt + shine);
         gl.bindVertexArray(mesh);
         if (layers) { gl.uniform1f(prog.u("now"), now); gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0, layers); }
         else gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);

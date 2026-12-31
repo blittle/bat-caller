@@ -1,5 +1,6 @@
 // The words and the panels: home, pause, the end of a night, and the two sheets.
 // Keep every line short. Sources and credits live in the "Real bats" sheet.
+import { installer } from "./install.js";
 const $ = id => document.getElementById(id);
 
 const svg = body => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
@@ -10,6 +11,9 @@ export const ICONS = {
   gear: svg('<path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/>'),
   book: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/>'),
   close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+  get: svg('<path d="M12 4v11M7.5 11l4.5 4.500 4.500-4.500M5 19.500h14"/>'),
+  share: svg('<path d="M12 15V3.500M8 7l4-3.800L16 7M8 10.500H5.500V20.500h13V10.500H16"/>'),
+  add: svg('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.500v7M8.500 12h7"/>'),
   out: svg('<path d="M8 16 16 8M9.5 8H16v6.5"/>'),
 };
 
@@ -17,9 +21,9 @@ export const ICONS = {
 export const NIGHTS = [
   ["Calm", "Fill your energy to the mark, then fly home."],
   ["Hungry pup", "Feed your pup twice before sunrise."],
-  ["Rain", "Eat before the rain. Feed your pup twice."],
   ["The owl", "Dodge the owl. Feed your pup twice."],
-  ["Rain and owl", "Feed your pup twice, and it will fly."],
+  ["Owl and rain", "Eat before the rain. Feed your pup twice."],
+  ["First flight", "Your pup is ready. Fly with it."],
 ];
 
 const FACTS = {
@@ -87,13 +91,22 @@ export function openScreens(settings, touch) {
   function openPrefs() {
     const flip = (id, label, on) => `<label class="line"><span>${label}</span><input type="checkbox" role="switch" id="${id}"${on ? " checked" : ""}></label>`;
     openSheet("Settings", `<div class="group">${flip("sound", "Sound", settings.sound.get())}${flip("tips", "Tips", settings.tips.get())}${document.fullscreenEnabled ? flip("full", "Full screen", !!document.fullscreenElement) : ""}
-      <div class="line" role="radiogroup" aria-label="Echoes last"><span>Echoes last</span><div class="choice">${[[0.6, "Short"], [1, "Normal"], [2.2, "Long"]].map(([v, t]) => `<label><input type="radio" name="linger" value="${v}"${settings.linger.get() === v ? " checked" : ""}><span>${t}</span></label>`).join("")}</div></div></div>`);
+      ${installer.ready ? `<button class="line" id="install"><span>Install the app</span></button>` : ""}<div class="line" role="radiogroup" aria-label="Echoes last"><span>Echoes last</span><div class="choice">${[[0.6, "Short"], [1, "Normal"], [2.2, "Long"]].map(([v, t]) => `<label><input type="radio" name="linger" value="${v}"${settings.linger.get() === v ? " checked" : ""}><span>${t}</span></label>`).join("")}</div></div></div>`);
+    if ($("install")) $("install").onclick = () => { sheet.close(); installer.ask(); };
     $("sound").onchange = e => settings.sound.set(e.target.checked);
     $("tips").onchange = e => settings.tips.set(e.target.checked);
     for (const r of sheet.querySelectorAll("[name=linger]")) r.onchange = () => settings.linger.set(+r.value);
     if ($("full")) $("full").onchange = async e => { const box = e.target; try { await (box.checked ? document.documentElement.requestFullscreen() : document.exitFullscreen()); } catch { box.checked = !!document.fullscreenElement; } };
   }
   document.addEventListener("fullscreenchange", () => { if ($("full")) $("full").checked = !!document.fullscreenElement; });
+
+  /** Phones get a button on the home screen. Other devices find it in the settings. */
+  const offerApp = () => { const b = $("get"); if (b) b.hidden = !(touch && (installer.ready || installer.byHand)); };
+  installer.watch(offerApp);
+  function getApp() {
+    if (installer.ready) return installer.ask();
+    openSheet("Install the app", `<div class="group"><div class="line">${ICONS.share}<span>Tap Share in your browser</span></div><div class="line">${ICONS.add}<span>Tap Add to Home Screen</span></div></div>`);
+  }
 
   function openFacts() {
     const link = (url, a, b = "") => `<a class="line" href="${url}" target="_blank" rel="noopener"><span>${a}</span>${b ? `<small>${b}</small>` : ""}${ICONS.out}</a>`;
@@ -110,7 +123,8 @@ export function openScreens(settings, touch) {
     enter() { if (!screen.hidden && !sheet.open) main?.click(); },
     home({ level, open, play, pick }) {
       const [name, goal] = NIGHTS[level - 1];
-      show("home", `${corner}<h1>Bat caller</h1><section><div class="nights" role="group" aria-label="Night">${NIGHTS.map((_, i) => `<button data-night="${i + 1}" aria-label="Night ${i + 1}"${i + 1 === level ? ' aria-pressed="true"' : ""}${i < open ? "" : " disabled"}>${i + 1}</button>`).join("")}</div><h2>${name}</h2><p>${goal}</p><button class="main" id="go">Fly</button></section>`, { ...tools, go: play });
+      show("home", `<button class="get" id="get" hidden>${ICONS.get}Install app</button>${corner}<h1>Bat caller</h1><section><div class="nights" role="group" aria-label="Night">${NIGHTS.map((_, i) => `<button data-night="${i + 1}" aria-label="Night ${i + 1}"${i + 1 === level ? ' aria-pressed="true"' : ""}${i < open ? "" : " disabled"}>${i + 1}</button>`).join("")}</div><h2>${name}</h2><p>${goal}</p><button class="main" id="go">Fly</button></section>`, { ...tools, go: play, get: getApp });
+      offerApp();
       for (const b of screen.querySelectorAll("[data-night]")) b.onclick = () => pick(+b.dataset.night);
     },
     /** Before the first night: how to fly, and what to do. */
@@ -121,7 +135,7 @@ export function openScreens(settings, touch) {
       show("panel", `${corner}<section><h1>Paused</h1>${controls(touch)}<button class="main" id="go">Resume</button><button class="plain" id="leave">Home</button></section>`, { ...tools, go: resume, leave: home });
     },
     done({ head, text, tally, fact, label, next, home }) {
-      show("panel", `${corner}<section><h1>${head}</h1><p>${text}</p><ul class="tally">${tally.map(([v, t]) => `<li><b>${v}</b>${t}</li>`).join("")}</ul><p class="fact">${fact}</p><button class="main" id="go">${label}</button><button class="plain" id="leave">Home</button></section>`, { ...tools, go: next, leave: home });
+      show("panel", `${corner}<section><h1>${head}</h1><p>${text}</p>${tally.length ? `<ul class="tally">` : ""}${tally.map(([v, t]) => `<li><b>${v}</b>${t}</li>`).join("")}${tally.length ? "</ul>" : ""}<p class="fact">${fact}</p><button class="main" id="go">${label}</button><button class="plain" id="leave">Home</button></section>`, { ...tools, go: next, leave: home });
     },
   };
 }
