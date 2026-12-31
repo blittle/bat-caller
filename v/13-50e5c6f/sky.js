@@ -18,7 +18,7 @@ const FLAT_VS = `#version 300 es
 layout(location=0) in vec2 corner; out vec2 at; void main() { at = corner * 2.0 - 1.0; gl_Position = vec4(at, 1.0, 1.0); }`;
 const SKY_FS = `#version 300 es
 precision highp float;
-in vec2 at; uniform vec3 fwd, right, up; uniform vec2 lens; uniform float dawn, now, cloud; uniform mat3 toStars; uniform sampler2D milky; uniform vec4 bolt; out vec4 o; // bolt: bearing, brightness, shape, sharpness
+in vec2 at; uniform vec3 fwd, right, up; uniform vec2 lens; uniform float dawn, now, cloud, wash; uniform mat3 toStars; uniform sampler2D milky; uniform vec4 bolt; out vec4 o; // bolt: bearing, brightness, shape, sharpness
 float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 ${CLOUD}
 // Straight pieces between random points, so a stroke is jagged and not curly.
@@ -55,7 +55,7 @@ void main() {
   m = mix(vec3(l), m, 0.62) * vec3(0.97, 1.0, 1.07) * 1.25 / (1.0 + 2.0 * l);
   // Air swallows light near the ground, blue first.
   m *= exp(-(air - 0.95) * vec3(0.075, 0.105, 0.165));
-  vec3 c = max(m, 0.0) * night;
+  vec3 c = max(m, 0.0) * night * (1.0 - 0.96 * min(1.0, wash * 1.15));
   // Airglow: the upper air shines faintly by itself, green and uneven, strongest low in the sky.
   float wave = 0.7 + 0.6 * noise(vec2(around * 3.0 + now * 0.01, h * 9.0)) * noise(vec2(around * 1.3 + 4.0, h * 3.0));
   c += night * (vec3(0.0080, 0.0115, 0.0200) + wave * vec3(0.010, 0.017, 0.018) * exp(-h * 3.4) * (1.0 - 0.45 * exp(-h * 26.0)));
@@ -63,6 +63,9 @@ void main() {
   float town = exp(-pow((around + 0.95) / 0.42, 2.0));
   c += night * town * vec3(0.105, 0.066, 0.034) * exp(-h * 11.0);
   c += night * vec3(0.016, 0.014, 0.013) * exp(-h * 14.0);
+  // Floodlights past the pond, to the south: their glow hangs in the air and hides the stars.
+  float south = exp(-pow(around / 0.85, 2.0));
+  c += wash * vec3(0.80, 0.92, 1.10) * (0.034 * exp(-h * 1.0) + 0.17 * south * exp(-h * 5.0) + 0.10 * exp(-pow(around / 1.8, 2.0)) * exp(-h * 2.6));
   float east = pow(max(0.0, dot(normalize(vec3(d.x, 0.0001, d.z)), vec3(0.8, 0.0, -0.6))) * 0.5 + 0.5, 2.0);
   c += dawn * (vec3(0.42, 0.20, 0.10) * exp(-h * 9.0) * east * east + vec3(0.20, 0.11, 0.14) * exp(-h * 4.0) * east + vec3(0.07, 0.10, 0.17) * exp(-h * 1.6));
   // Broken cloud drifting over, darker than the clear sky away from the town.
@@ -76,7 +79,7 @@ void main() {
 const STAR_VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec3 dir; layout(location=1) in float bright; layout(location=2) in float hue;
-uniform mat3 toWorld; uniform mat4 turn; uniform float now, ratio, dawn, still, cloud, drift;
+uniform mat3 toWorld; uniform mat4 turn; uniform float now, ratio, dawn, still, cloud, drift, wash;
 ${CLOUD}
 out vec3 col; out float big;
 vec3 tint(float bv) { // from blue-white through yellow to orange
@@ -88,7 +91,7 @@ void main() {
   float mag = bright * 255.0 / 25.0 - 2.0;
   float air = 1.0 / (max(d.y, 0.0) + 0.045);
   mag += hidden(clouds(d, drift)) * 9.0;
-  mag += 0.17 * (air - 0.95) + dawn * 7.0; // air dims stars near the ground
+  mag += 0.17 * (air - 0.95) + dawn * 7.0 + wash * 5.2; // air dims stars near the ground
   float flux = pow(10.0, -0.4 * (mag - 2.0));
   float seed = fract(dir.x * 913.7 + dir.y * 371.3) * 6.2831;
   flux *= 1.0 + (1.0 - still) * clamp(air * 0.045, 0.03, 0.32) * (sin(now * 9.0 + seed) + sin(now * 14.3 + seed * 3.0)) * 0.5;
@@ -131,18 +134,18 @@ export function openSky(gl, corners, stars, milkyWay) {
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) toStars[j * 3 + i] = toWorld[i * 3 + j];
   }
   return {
-    draw({ fwd, right, up, tx, ty, vp, dawn, cloud, bolt, part, now, ratio, still }) {
+    draw({ fwd, right, up, tx, ty, vp, dawn, cloud, bolt, part, now, ratio, still, wash = 0 }) {
       aim(part);
       gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
       gl.useProgram(sky.p);
       gl.uniform3fv(sky.u("fwd"), fwd); gl.uniform3fv(sky.u("right"), right); gl.uniform3fv(sky.u("up"), up);
       gl.uniform2f(sky.u("lens"), tx, ty); gl.uniform1f(sky.u("dawn"), dawn); gl.uniform1f(sky.u("now"), still ? 0 : now); gl.uniformMatrix3fv(sky.u("toStars"), false, toStars);
-      gl.uniform1f(sky.u("cloud"), cloud); gl.uniform4fv(sky.u("bolt"), bolt); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, picture); gl.uniform1i(sky.u("milky"), 0);
+      gl.uniform1f(sky.u("cloud"), cloud); gl.uniform1f(sky.u("wash"), wash); gl.uniform4fv(sky.u("bolt"), bolt); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, picture); gl.uniform1i(sky.u("milky"), 0);
       gl.bindVertexArray(flat); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
       gl.useProgram(star.p);
       gl.uniformMatrix3fv(star.u("toWorld"), false, toWorld); gl.uniformMatrix4fv(star.u("turn"), false, vp);
-      gl.uniform1f(star.u("now"), now); gl.uniform1f(star.u("cloud"), cloud); gl.uniform1f(star.u("drift"), still ? 0 : now); gl.uniform1f(star.u("ratio"), ratio); gl.uniform1f(star.u("dawn"), dawn); gl.uniform1f(star.u("still"), still ? 1 : 0);
+      gl.uniform1f(star.u("now"), now); gl.uniform1f(star.u("cloud"), cloud); gl.uniform1f(star.u("wash"), wash); gl.uniform1f(star.u("drift"), still ? 0 : now); gl.uniform1f(star.u("ratio"), ratio); gl.uniform1f(star.u("dawn"), dawn); gl.uniform1f(star.u("still"), still ? 1 : 0);
       gl.bindVertexArray(starVao); gl.drawArrays(gl.POINTS, 0, count);
       gl.depthMask(true);
     },

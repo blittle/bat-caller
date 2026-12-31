@@ -2,8 +2,9 @@
 // Bat calls are far too high for people to hear, so these are pitched down.
 const LOOP = [0.5, 41.36]; // seconds into crickets.mp3 between which it repeats without a seam
 const CRICKETS = 0.22, OWL = 0.8, THUNDER = 0.7, HAWK = 0.55;   // how loud each recording plays
+import { lullaby } from "./music.js";
 export function openSound() {
-  let ctx, out, hiss, air, wet, field, hoots = [], claps = [], screams = [], calls = 0, muted = false;
+  let tune, ctx, out, hiss, air, wet, field, mains, hoots = [], claps = [], screams = [], calls = 0, muted = false;
   const env = (g, t, peak, attack, fall) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + attack + fall); };
   const chain = (pan, g) => { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); p.connect(out); };
   const sweep = (from, to, at, peak, length, pan = 0, type = "sine") => {
@@ -43,9 +44,15 @@ export function openSound() {
       rain.buffer = hiss; rain.loop = true; h.type = "highpass"; h.frequency.value = 2600; wet.gain.value = 0;
       rain.connect(h); h.connect(wet); wet.connect(out); rain.start();
       field = ctx.createGain(); field.gain.value = 0; field.connect(out);
+      // The hum of floodlights: the mains, at twice 60 Hz, and a little above it.
+      mains = ctx.createGain(); mains.gain.value = 0; mains.connect(out);
+      for (const [hz, loud, type] of [[120, 1, "sine"], [240, 0.45, "triangle"], [360, 0.18, "sawtooth"]]) { const o = ctx.createOscillator(), v = ctx.createGain(); o.type = type; o.frequency.value = hz; v.gain.value = loud; o.connect(v); v.connect(mains); o.start(); }
       recordings();
     },
     rest: () => ctx?.suspend(),
+    /** The tune for the pup's flight. Its first bar comes after `lead` seconds. */
+    lullaby(lead) { tune?.stop(0.1); tune = ctx ? lullaby(ctx, out, lead) : null; },
+    hushTune() { tune?.stop(); tune = null; },
     mute() { muted = !muted; if (out) out.gain.value = muted ? 0 : 0.7; return muted; },
     quiet: on((t, buzz) => sweep(5200, 3000, t, buzz ? 0.022 : 0.014, 0.012)),
     /** A call, then its echoes: each is { far, pan } with far in meters. */
@@ -58,11 +65,16 @@ export function openSound() {
     midge: on(t => noise(t, 0.12, 0.035, 3600)),
     moth: on(t => { noise(t, 0.3, 0.07, 1500); noise(t + 0.09, 0.22, 0.06, 1900); noise(t + 0.17, 0.16, 0.05, 1600); }),
     flutter: on((t, pan) => { for (let i = 0; i < 6; i++) noise(t + i * 0.035, 0.09, 0.02, 850, pan); }),
+    /** A floodlight switching on, somewhere to the side. */
+    clunk: on((t, pan) => { noise(t, 0.3, 0.09, 260, pan); sweep(95, 60, t, 0.28, 0.16, pan); noise(t + 0.03, 0.05, 0.35, 2400, pan); }),
+    /** The food was bad. */
+    sick: on(t => { sweep(300, 170, t, 0.07, 0.7, 0, "triangle"); sweep(318, 176, t, 0.05, 0.75, 0, "triangle"); }),
     bump: on(t => { noise(t, 0.4, 0.12, 320); sweep(150, 60, t, 0.3, 0.12); }),
     pup: on((t, pan, near) => { for (let i = 0; i < 3; i++) sweep(2300, 3300 + i * 150, t + i * 0.13, 0.035 + 0.065 * near, 0.07, pan, "triangle"); }),
     /** How hard it rains and blows, from 0 to 1, how near sunrise is, and how high she flies in meters. Crickets go quiet in rain. */
-    weather: on((t, rain, gust, dawn, height) => {
-      field.gain.setTargetAtTime(CRICKETS * Math.max(0, 1 - 1.3 * rain) * (1 - 0.35 * gust) * (1 - 0.6 * dawn) / (1 + Math.max(0, height) / 30), t, 0.8);
+    weather: on((t, rain, gust, dawn, height, life = 1, hum = 0) => {
+      mains.gain.setTargetAtTime(hum, t, 0.4);
+      field.gain.setTargetAtTime(CRICKETS * life * Math.max(0, 1 - 1.3 * rain) * (1 - 0.35 * gust) * (1 - 0.6 * dawn) / (1 + Math.max(0, height) / 30), t, 0.8);
       wet.gain.setTargetAtTime(rain * 0.05, t, 0.6); air.gain.setTargetAtTime(0.035 + gust * 0.10, t, 0.6); }),
     /** An owl's call from its perch. Farther ones are quieter and duller. */
     hoot: on((t, pan, near) => {

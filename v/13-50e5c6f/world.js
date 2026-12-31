@@ -3,6 +3,7 @@
 import { program, buffer, vao, attr } from "./gl.js";
 import { sprigs, tufts } from "./photos.js";
 import { NOISE, HEARD, MEMORY, CRUMBLE, SHADE, SHADOW, KEY, lightUniforms } from "./light.js";
+import { FLOOD, FLOOD_FROM, STORE_LOOK, buildStore } from "./store.js";
 
 export const BARN = { x: 0, z: -70, hw: 6, hl: 9, base: 2, wall: 6, ridge: 10 };
 const POND = { x: 25, z: 30, r: 24 };
@@ -17,8 +18,8 @@ void main() { p = a; normal = n; st = uv; what = extra.x; hollow = extra.y; gl_P
 const SOLID_FS = `#version 300 es
 precision highp float;
 in vec3 p, normal; in vec2 st; in float hollow; flat in float what; out vec4 o;
-uniform sampler2D meadow, litter, bark, planks, roof;
-${NOISE}${HEARD}${SHADE}${SHADOW}${MEMORY}${CRUMBLE}
+uniform sampler2D meadow, litter, bark, planks, roof; uniform vec4 roost[4]; uniform vec3 hatch;
+${NOISE}${HEARD}${SHADE}${FLOOD}${SHADOW}${MEMORY}${CRUMBLE}${STORE_LOOK}
 vec3 raw(sampler2D t, vec2 uv) { vec3 c = texture(t, uv).rgb; return c * c; }
 // Treat dark parts of a photo as hollows, so its grain catches the light.
 vec3 bump(sampler2D t, vec2 uv, vec3 n, float deep) {
@@ -28,9 +29,24 @@ vec3 bump(sampler2D t, vec2 uv, vec3 n, float deep) {
   vec3 g = sign(det) * (hx * r1 + hy * r2) * deep;
   return normalize(max(abs(det), 1e-7) * n - g);
 }
+/** What stands between a board and the moon: the frame of the hatch, and the bats that hang on the wall. */
+float shaded(vec3 q) {
+  float free = 1.0, up = hatch.z + 0.12 - q.z;
+  if (up > 0.002) { float r = length((q + MOON * up / MOON.z).xy - hatch.xy); free *= 1.0 - smoothstep(0.79, 0.81, r) * smoothstep(1.05, 1.03, r); }
+  for (int i = 0; i < 4; i += 2) {
+    vec3 a = roost[i].xyz, d = roost[i + 1].xyz - a, w = q - a; float wide = roost[i].w; if (wide <= 0.0) continue;
+    // The nearest that the way to the moon comes to the line of a body.
+    float b = dot(MOON, d), c = dot(d, d), e = dot(MOON, w), f = dot(d, w), k = clamp((f - b * e) / max(1e-4, c - b * b), 0.0, 1.0), s = max(0.0, k * b - e);
+    float away = length(w + MOON * s - d * k), soft = 0.006 + s * 0.10;
+    free *= smoothstep(wide - soft, wide + soft, away);
+    free *= 0.35 + 0.65 * smoothstep(0.0, 0.09, length(w - d * clamp(f / c, 0.0, 1.0)) - wide * 0.8);
+  }
+  return free;
+}
 void main() {
   vec3 n = normalize(normal); float still = remembered(p, n, what < 0.5 ? 0.7 : 0.25);
-  if (dawn + bolt + still < 0.002) { o = vec4(finish(vec3(0.0), vec3(0.0), p), 1.0); return; }
+  if (what > 6.5 && what < 7.5) { float on = 0.0; for (int i = 0; i < 5; i++) if (abs(p.x - LAMPS[i].x) < 2.0) on = lampOn(i); o = vec4(mix(vec3(0.02), vec3(1.0), on), 1.0); return; }
+  if (dawn + bolt + moon + flood + still < 0.002) { o = vec4(finish(vec3(0.0), vec3(0.0), p), 1.0); return; }
   vec3 c; float open = hollow;
   if (what < 0.5) {
     float patchy = noise(p.xz * 0.09), fine = noise(p.xz * 0.7);
@@ -41,25 +57,42 @@ void main() {
     c = mix(grass, leaves, woods);
     float wet = smoothstep(0.42, 0.05, p.y); c *= mix(1.0, 0.38, wet); 
     c *= 0.65 + 0.7 * noise(p.xz * vec2(2.6, 2.1)); // standing grass, seen from afar
-    n = bump(meadow, p.xz * 0.31, n, 0.05); open = 0.45 + 0.55 * hollow;
+    vec3 turf = bump(meadow, p.xz * 0.31, n, 0.05); open = 0.45 + 0.55 * hollow;
+    if (late > 0.5) {
+      // The dry summer: straw, bare mud where the water stood, and tarmac.
+      c = mix(c, vec3(dot(c, vec3(0.4))), 0.45) * vec3(1.55, 1.15, 0.72); vec3 bed = n, clay = mud(p, bed); float bare = smoothstep(0.42, 0.16, p.y + (fine - 0.5) * 0.35);
+      c = mix(c, clay, bare); turf = normalize(mix(turf, bed, bare)); if (inYard(p.xz)) { c = yard(p); turf = n; open = 1.0; }
+    }
+    n = turf;
   } else if (what < 1.5) { c = raw(bark, st) * 0.95; n = bump(bark, st, n, 0.07);
   } else if (what < 2.5) {
     float board = hash(vec2(floor(st.x * 9.0), 3.0));
     c = raw(planks, st) * (1.35 + 0.9 * board); c = mix(vec3(dot(c, vec3(0.33))), c, 0.75);
     // Rain has bleached the boards from the bottom up, and streaked them below the eaves.
     c *= 0.72 + 0.5 * noise(vec2(p.x * 3.0 + p.z * 3.0, p.y * 0.35)); n = bump(planks, st, n, 0.03);
+    if (moon > 0.0) {
+      // Seen from this near, a photo alone is too smooth: add the raised grain of weathered wood, and silver it.
+      vec2 g = vec2(p.x * 190.0 + noise(p.xy * vec2(9.0, 3.0)) * 9.0, p.y * 5.0); float fine = smoothstep(0.9, 0.25, fwidth(p.x) * 190.0), ridge = mix(0.5, noise(g) * 0.65 + noise(g * vec2(2.3, 3.0)) * 0.35, fine); // too fine to show from far off
+      float slope = noise(g + vec2(0.7, 0.0)) - noise(g - vec2(0.7, 0.0)); n = normalize(n + vec3(slope * 0.75 * fine, 0.0, 0.0));
+      c = mix(c, vec3(dot(c, vec3(0.4))) * vec3(1.0, 0.98, 0.95), 0.45) * (0.55 + 0.9 * ridge); moonlit = shaded(p);
+    }
   } else if (what < 3.5) {
     float rust = smoothstep(0.35, 0.7, noise(p.xz * vec2(0.6, 0.45)) * 0.7 + noise(p.xz * 2.3) * 0.3);
     c = mix(vec3(0.17, 0.18, 0.185), raw(roof, st) * 1.2, rust * 0.85); c *= 0.8 + 0.35 * noise(p.xz * 7.0);
     n = normalize(n + vec3(0.0, 0.0, 0.42) * sin(p.z * 41.0));
   } else if (what < 4.5) { c = vec3(0.004); open = 0.1;
-  } else { c = raw(planks, st) * 2.6; n = bump(planks, st, n, 0.03); }
+  } else if (what > 7.5) { c = vec3(0.20, 0.21, 0.22) * (0.8 + 0.3 * noise(p.xy * 0.8)) * mix(0.55, 1.0, smoothstep(0.02, 0.06 + fwidth(p.y), abs(fract(p.y / 0.55) - 0.5) * 0.55));
+  } else if (what > 5.5) { c = wall(st, n);
+  } else {
+    c = raw(planks, st) * 2.6; n = bump(planks, st, n, 0.03);
+    if (moon > 0.0) { float fine = smoothstep(0.9, 0.25, fwidth(st.x) * 420.0), grain = mix(0.5, noise(st * vec2(420.0, 14.0)), fine); n = normalize(n + vec3(grain - 0.5, noise(st * vec2(420.0, 14.0) + 3.0) - 0.5, 0.0) * 0.5 * fine); c = mix(c, vec3(dot(c, vec3(0.4))), 0.45) * (0.5 + 0.8 * grain); moonlit = shaded(p + vec3(0.0, 0.0, 0.001)); }
+  }
   vec3 s = shadowSpot(p + n * 0.12); float shade = 0.0;
   for (int i = 0; i < 4; i++) shade += texture(shadowMap, vec3(s.xy + (vec2(i & 1, i >> 1) - 0.5) * 0.00042, s.z - 0.0009)) * 0.25;
   // Echoes carry the grain of a surface but not its color.
   float grain = 0.45 + 1.6 * sqrt(dot(c, vec3(0.33)));
   if (still > 0.0) still = remembered(p, normalize(normal), 0.8) * crumble(p);
-  o = vec4(finish(c * light(n, shade, open), PALE * grain * still, p), 1.0);
+  o = vec4(finish(c * (light(n, shade, open) + flooded(p, n, 0.0) * (0.35 + 0.65 * open)), PALE * grain * still, p), 1.0);
 }`;
 
 const WAVE = `uniform float clock, gust; vec3 sway(vec3 q, float high) { float w = sin(q.x * 0.35 + q.z * 0.28 + clock * (1.3 + gust)) + 0.5 * sin(q.x * 1.7 - q.z * 1.3 + clock * 3.1); return vec3(0.75, -0.1, 0.45) * w * high * (0.035 + 0.075 * gust); }`;
@@ -67,7 +100,7 @@ const LEAF_VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec3 mid; layout(location=1) in vec3 across; layout(location=2) in vec3 upward; layout(location=3) in vec3 n; layout(location=4) in vec3 extra; // cell, how open, tint
 uniform mat4 vp; out vec2 st; out vec3 lamp, p, tint; out float shown;
-${NOISE}${HEARD}${SHADE}${SHADOW}${MEMORY}${WAVE}
+${NOISE}${HEARD}${SHADE}${FLOOD}${SHADOW}${MEMORY}${WAVE}
 void main() {
   vec2 k = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   p = mid + across * (k.x - 0.5) + upward * k.y;
@@ -84,6 +117,7 @@ void main() {
     lamp = light(normalize(n + KEY * 0.35), shade * 0.85 + 0.15, extra.y);
     tint = mix(vec3(0.26, 0.36, 0.24), vec3(0.50, 0.50, 0.32), extra.z);
   }
+  if (flood > 0.0) { tint = extra.x > 6.5 ? vec3(0.72, 0.48, 0.26) : mix(vec3(0.34, 0.31, 0.18), vec3(0.66, 0.46, 0.26), extra.z); lamp += flooded(p, n, 0.4) * extra.y; }
 }`;
 const LEAF_FS = `#version 300 es
 precision highp float;
@@ -102,7 +136,7 @@ precision highp float;
 layout(location=0) in vec4 seed; // place in the tile, turn, size
 uniform mat4 vp; uniform vec2 middle; uniform float tile; uniform sampler2D heights;
 out vec2 st; out vec3 lamp, p, tint; out float shown;
-${NOISE}${HEARD}${SHADE}${SHADOW}${MEMORY}${WAVE}
+${NOISE}${HEARD}${SHADE}${FLOOD}${SHADOW}${MEMORY}${WAVE}
 float ground(vec2 q) {
   vec2 g = (q / ${SIDE}.0 + 0.5) * ${CELLS}.0, i = floor(g), f = g - i; ivec2 k = ivec2(i);
   #define H(x, y) texelFetch(heights, clamp(k + ivec2(x, y), ivec2(0), ivec2(${CELLS})), 0).r
@@ -114,7 +148,7 @@ void main() {
   vec4 look = vp * vec4(base.x, eye.y - 2.0, base.y, 1.0);
   if (look.w < -1.0 || abs(look.x) > look.w + 5.0) return;
   float away = length(base - middle) / (tile * 0.5), y = ground(base);
-  if (away > 1.0 || y < 0.07 || length(base) > 122.0 || (abs(base.x) < 6.3 && abs(base.y + 70.0) < 9.3)) return;
+  if (away > 1.0 || y < (late > 0.5 ? 0.38 : 0.07) || inYard(base) || length(base) > 122.0 || (abs(base.x) < 6.3 && abs(base.y + 70.0) < 9.3)) return;
   float patchy = noise(base * 0.09), woods = smoothstep(80.0, 92.0, length(base));
   float size = (0.55 + 0.75 * seed.w) * (0.7 + 0.75 * patchy) * (1.0 - 0.55 * woods) * smoothstep(1.0, 0.75, away);
   int face = gl_VertexID / 6, c = gl_VertexID % 6; vec2 k = vec2(c == 1 || c == 2 || c == 4, c == 2 || c == 4 || c == 5);
@@ -131,6 +165,7 @@ void main() {
     lamp = light(n, textureLod(shadowMap, vec3(s.xy, s.z - 0.002), 0.0), 0.25 + 0.75 * k.y) * (0.35 + 0.75 * k.y);
     tint = mix(vec3(0.46, 0.60, 0.38), vec3(0.72, 0.64, 0.44), smoothstep(0.3, 0.8, patchy)) * (0.75 + 0.5 * seed.w);
   }
+  if (flood > 0.0) { tint = mix(vec3(0.80, 0.50, 0.26), vec3(1.05, 0.72, 0.42), smoothstep(0.3, 0.8, patchy)) * (0.75 + 0.5 * seed.w); lamp += flooded(p, n, 0.5) * (0.25 + 0.75 * k.y); }
 }`;
 const WATER_VS = `#version 300 es
 precision highp float; layout(location=0) in vec2 corner; uniform mat4 vp; out vec3 p;
@@ -164,7 +199,7 @@ precision mediump float; in vec2 st; uniform sampler2D leaves; void main() { if 
 const unit = v => { const l = Math.hypot(...v) || 1; return v.map(x => x / l); };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-function build(core, light) {
+function build(core, light, late) {
   let s = 90210;
   const rnd = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296), span = (a, b) => a + (b - a) * rnd();
   const v = [], ix = [], leaf = [], reed = [], G = core.ground, trees = core.trees();
@@ -230,7 +265,7 @@ function build(core, light) {
     // Stands of cattails with open water between.
     if (y < -0.4 || y > 0.25 || Math.sin(a * 5 + 1) + Math.sin(a * 11) * 0.6 < -0.2) continue;
     made++;
-    for (let k = 0; k < 2; k++) { const q = span(0, Math.PI), h = span(1.5, 2.4); reed.push(x, Math.max(-0.1, y) - 0.08, z, Math.cos(q) * h * 0.8, 0, Math.sin(q) * h * 0.8, 0, h, 0, Math.sin(q) * 0.4, 0.9, -Math.cos(q) * 0.4, 7, 0.75, span(0.4, 1)); }
+    for (let k = 0; k < 2; k++) { const q = span(0, Math.PI), h = span(1.5, 2.4); reed.push(x, (late ? y : Math.max(-0.1, y)) - 0.08, z, Math.cos(q) * h * 0.8, 0, Math.sin(q) * h * 0.8, 0, h, 0, Math.sin(q) * 0.4, 0.9, -Math.cos(q) * 0.4, 7, 0.75, span(0.4, 1)); }
   }
 
   // The barn.
@@ -262,19 +297,19 @@ function build(core, light) {
   board(-2.7, base + 3.85, 2.7, base + 3.85, 0.16, F, 0.14);
   const circle = Array.from({ length: 28 }, (_, i) => [X + 0.8 * Math.cos(i * Math.PI / 14), hatch + 0.8 * Math.sin(i * Math.PI / 14), F + 0.03]);
   face(circle, [0, 0, 1], circle.map(() => [0, 0]), HOLE);
-  for (let i = 0; i < 14; i++) { const a = i * Math.PI / 7, b = (i + 1.02) * Math.PI / 7; board(0.92 * Math.cos(a), hatch + 0.92 * Math.sin(a), 0.92 * Math.cos(b), hatch + 0.92 * Math.sin(b), 0.24, F, 0.12); }
+  // Its frame: fourteen short boards, cut to meet at the corners.
+  for (let i = 0; i < 14; i++) {
+    const a = i * Math.PI / 7, b = a + Math.PI / 7 - 0.006, u = rnd(), at = (r, q, z) => [X + r * Math.cos(q), hatch + r * Math.sin(q), z], m = (a + b) / 2, L = 0.42 / 2.6, W = 0.24 / 2.6;
+    face([at(1.05, a, F + 0.12), at(1.05, b, F + 0.12), at(0.79, b, F + 0.12), at(0.79, a, F + 0.12)], [0, 0, 1], [[u, 0], [u, L], [u + W, L], [u + W, 0]], TRIM);
+    for (const [r, e] of [[1.05, 1], [0.79, -1]]) face([at(r, a, F + 0.12), at(r, b, F + 0.12), at(r, b, F), at(r, a, F)], [e * Math.cos(m), e * Math.sin(m), 0], [[u, 0], [u, L], [u + 0.05, L], [u + 0.05, 0]], TRIM, 0.6);
+  }
+  if (late) buildStore(face, HOLE);
   return { solid: new Float32Array(v), index: new Uint32Array(ix), leaf: new Float32Array(leaf), reed: new Float32Array(reed), high };
 }
 
 export function openWorld(gl, core, photos, corners, light) {
-  const made = build(core, light), solid = program(gl, SOLID_VS, SOLID_FS), leaf = program(gl, LEAF_VS, LEAF_FS), grass = program(gl, GRASS_VS, LEAF_FS), water = program(gl, WATER_VS, WATER_FS);
-  const solidBuf = buffer(gl, made.solid), solidVao = vao(gl, () => {
-    gl.bindBuffer(gl.ARRAY_BUFFER, solidBuf);
-    attr(gl, 0, 3, 40, 0); attr(gl, 1, 3, 40, 12); attr(gl, 2, 2, 40, 24); attr(gl, 3, 2, 40, 32);
-    buffer(gl, made.index, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER);
-  });
+  const solid = program(gl, SOLID_VS, SOLID_FS), leaf = program(gl, LEAF_VS, LEAF_FS), grass = program(gl, GRASS_VS, LEAF_FS), water = program(gl, WATER_VS, WATER_FS);
   const cards = data => { const b = buffer(gl, data); return { count: data.length / 15, vao: vao(gl, () => { gl.bindBuffer(gl.ARRAY_BUFFER, b); for (let i = 0; i < 5; i++) attr(gl, i, 3, 60, i * 12, 1); }) }; };
-  const leaves = cards(made.leaf), reeds = cards(made.reed);
   const TILE = light ? 40 : 60, TUFTS = light ? 9000 : 34000, seeds = new Float32Array(TUFTS * 4).map(() => Math.random()), seedBuf = buffer(gl, seeds);
   const grassVao = vao(gl, () => { gl.bindBuffer(gl.ARRAY_BUFFER, seedBuf); attr(gl, 0, 4, 0, 0, 1); }), waterVao = vao(gl, () => { gl.bindBuffer(gl.ARRAY_BUFFER, corners); attr(gl, 0, 2, 0, 0); });
 
@@ -291,8 +326,19 @@ export function openWorld(gl, core, photos, corners, light) {
   const sheet = p => texture(() => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, p.size, p.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, p.data), gl.CLAMP_TO_EDGE);
   const surfaces = ["meadow", "litter", "bark", "planks", "roof"].map(k => [k, photo(photos[k])]);
   const sprig = sheet(sprigs(photos)), tuft = sheet(tufts(photos));
-  const heights = texture(() => gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, CELLS + 1, CELLS + 1, 0, gl.RED, gl.FLOAT, made.high), gl.CLAMP_TO_EDGE, false);
   const bind = (prog, name, unitNo, t) => { gl.activeTexture(gl.TEXTURE0 + unitNo); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(prog.u(name), unitNo); };
+
+  /** The meadow as it is now, or as it is a year later, with the store. */
+  const settle = late => {
+    const made = build(core, light, late), solidBuf = buffer(gl, made.solid), solidVao = vao(gl, () => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, solidBuf);
+      attr(gl, 0, 3, 40, 0); attr(gl, 1, 3, 40, 12); attr(gl, 2, 2, 40, 24); attr(gl, 3, 2, 40, 32);
+      buffer(gl, made.index, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER);
+    });
+    gl.activeTexture(gl.TEXTURE0);
+    return { late, solidVao, count: made.index.length, leaves: cards(made.leaf), reeds: cards(made.reed), heights: texture(() => gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, CELLS + 1, CELLS + 1, 0, gl.RED, gl.FLOAT, made.high), gl.CLAMP_TO_EDGE, false) };
+  };
+  let land = settle(false), after = null; const first = land;
 
   // ---- Shadows: nothing here moves, so they are drawn once ----
   const size = light ? 2048 : 4096, shadowMap = gl.createTexture(), shadowAt = new Float32Array(16);
@@ -304,8 +350,8 @@ export function openWorld(gl, core, photos, corners, light) {
     const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowMap, 0); gl.drawBuffers([gl.NONE]);
     gl.viewport(0, 0, size, size); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.clear(gl.DEPTH_BUFFER_BIT);
     const d1 = program(gl, SOLID_VS, DEPTH_FS), d2 = program(gl, LEAF_DEPTH_VS, LEAF_DEPTH_FS);
-    gl.useProgram(d1.p); gl.uniformMatrix4fv(d1.u("vp"), false, shadowAt); gl.bindVertexArray(solidVao); gl.drawElements(gl.TRIANGLES, made.index.length, gl.UNSIGNED_INT, 0);
-    gl.useProgram(d2.p); gl.uniformMatrix4fv(d2.u("vp"), false, shadowAt); bind(d2, "leaves", 7, sprig); gl.bindVertexArray(leaves.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, leaves.count);
+    gl.useProgram(d1.p); gl.uniformMatrix4fv(d1.u("vp"), false, shadowAt); gl.bindVertexArray(land.solidVao); gl.drawElements(gl.TRIANGLES, land.count, gl.UNSIGNED_INT, 0);
+    gl.useProgram(d2.p); gl.uniformMatrix4fv(d2.u("vp"), false, shadowAt); bind(d2, "leaves", 7, sprig); gl.bindVertexArray(land.leaves.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, land.leaves.count);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f);
   }
 
@@ -325,31 +371,36 @@ export function openWorld(gl, core, photos, corners, light) {
     for (let i = 0; i < 4; i++) { memoryAt[i * 4] = R[i] / t; memoryAt[i * 4 + 1] = U[i] / t; memoryAt[i * 4 + 2] = A * K[i] + (i === 3 ? B : 0); memoryAt[i * 4 + 3] = K[i]; }
     const was = gl.getParameter(gl.VIEWPORT);
     gl.bindFramebuffer(gl.FRAMEBUFFER, memoryFrame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, map, 0); gl.drawBuffers([gl.NONE]); gl.viewport(0, 0, WIDE, WIDE); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.useProgram(deep.p); gl.uniformMatrix4fv(deep.u("vp"), false, memoryAt); gl.bindVertexArray(solidVao); gl.drawElements(gl.TRIANGLES, made.index.length, gl.UNSIGNED_INT, 0);
-    gl.useProgram(deepLeaf.p); gl.uniformMatrix4fv(deepLeaf.u("vp"), false, memoryAt); bind(deepLeaf, "leaves", 7, sprig); gl.bindVertexArray(leaves.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, leaves.count);
+    gl.useProgram(deep.p); gl.uniformMatrix4fv(deep.u("vp"), false, memoryAt); gl.bindVertexArray(land.solidVao); gl.drawElements(gl.TRIANGLES, land.count, gl.UNSIGNED_INT, 0);
+    gl.useProgram(deepLeaf.p); gl.uniformMatrix4fv(deepLeaf.u("vp"), false, memoryAt); bind(deepLeaf, "leaves", 7, sprig); gl.bindVertexArray(land.leaves.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, land.leaves.count);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(...was);
   }
 
+  const FLOOD_SLOT = "flood";
   return {
+    /** Build next summer's meadow from the trees the rules have now. Do it while the screen is black. */
+    grow() { if (after) return; after = land = settle(true); remember(FLOOD_FROM, memoryOf(FLOOD_SLOT)); land = first; },
     draw({ vp, lit, eye, fwd, clock, gust, rain }) {
+      land = lit.late && after ? after : first;
       const maps = [0, 1].map(i => {
         const call = lit.maps[i], m = memoryOf(call ? call.slot : i);
-        if (call && m.key !== call.at.join() + call.born) { m.key = call.at.join() + call.born; remember(call, m); }
+        const key = call && call.at.join() + call.born + land.late; if (call && m.key !== key) { m.key = key; remember(call, m); }
         return { call, m };
       });
       const views = new Float32Array([...maps[0].m.view, ...maps[1].m.view]), places = maps.flatMap(({ call }) => call ? [...call.at, call.reach] : [0, 0, 0, 0]), times = maps.flatMap(({ call }) => call ? [call.born, call.life] : [0, 1]);
       const use = prog => { gl.useProgram(prog.p); gl.uniformMatrix4fv(prog.u("vp"), false, vp); lightUniforms(gl, prog, lit); gl.uniform1f(prog.u("clock"), clock); gl.uniform1f(prog.u("gust"), gust); bind(prog, "shadowMap", 6, shadowMap); gl.uniformMatrix4fv(prog.u("shadowAt"), false, shadowAt);
-        maps.forEach(({ m }, i) => bind(prog, "memoryMap" + i, 9 + i, m.map)); gl.uniformMatrix4fv(prog.u("memoryAt"), false, views); gl.uniform4fv(prog.u("memoryPos"), places); gl.uniform2fv(prog.u("memoryHow"), times); };
+        maps.forEach(({ m }, i) => bind(prog, "memoryMap" + i, 9 + i, m.map)); gl.uniformMatrix4fv(prog.u("memoryAt"), false, views); gl.uniform4fv(prog.u("memoryPos"), places); gl.uniform2fv(prog.u("memoryHow"), times);
+        const f = memoryOf(FLOOD_SLOT); bind(prog, "floodMap", 11, f.map); gl.uniformMatrix4fv(prog.u("floodAt"), false, f.view); gl.uniform1f(prog.u("late"), land.late ? 1 : 0); };
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
-      use(solid); surfaces.forEach(([k, t], i) => bind(solid, k, 1 + i, t));
-      gl.bindVertexArray(solidVao); gl.drawElements(gl.TRIANGLES, made.index.length, gl.UNSIGNED_INT, 0);
-      use(water); gl.uniform1f(water.u("rain"), rain); gl.bindVertexArray(waterVao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      use(solid); gl.uniform4fv(solid.u("roost"), lit.roost ?? new Float32Array(16)); gl.uniform3f(solid.u("hatch"), BARN.x, BARN.base + 7.4, BARN.z + BARN.hl); surfaces.forEach(([k, t], i) => bind(solid, k, 1 + i, t));
+      gl.bindVertexArray(land.solidVao); gl.drawElements(gl.TRIANGLES, land.count, gl.UNSIGNED_INT, 0);
+      if (!land.late) { use(water); gl.uniform1f(water.u("rain"), rain); gl.bindVertexArray(waterVao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-      use(leaf); bind(leaf, "leaves", 7, sprig); gl.bindVertexArray(leaves.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, leaves.count);
-      bind(leaf, "leaves", 7, tuft); gl.bindVertexArray(reeds.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, reeds.count);
+      use(leaf); bind(leaf, "leaves", 7, sprig); gl.bindVertexArray(land.leaves.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, land.leaves.count);
+      bind(leaf, "leaves", 7, tuft); gl.bindVertexArray(land.reeds.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, land.reeds.count);
       // Grass grows only around her, in a patch that moves along.
       const flat = Math.hypot(fwd[0], fwd[2]) || 1;
-      use(grass); bind(grass, "leaves", 7, tuft); bind(grass, "heights", 8, heights);
+      use(grass); bind(grass, "leaves", 7, tuft); bind(grass, "heights", 8, land.heights);
       gl.uniform1f(grass.u("tile"), TILE); gl.uniform2f(grass.u("middle"), eye[0] + fwd[0] / flat * TILE * 0.42, eye[2] + fwd[2] / flat * TILE * 0.42);
       gl.bindVertexArray(grassVao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 12, TUFTS);
       gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.activeTexture(gl.TEXTURE0);
