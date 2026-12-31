@@ -25,6 +25,7 @@ NIGHT=4 node tools/balance.mjs 60    # whole nights flown by scripted bats, afte
 
 * `src`: the rules, in Blood. No drawing, clock or outside randomness, so a seed and the same steering always give the same night.
 * `web`: the page, in plain JavaScript and WebGL. It draws and plays sound, and holds no rules about flight, calls or insects.
+* `web/screens.js` holds the words and panels: home, pause, the end of a night, settings, and the "Real bats" sheet with facts and credits. `web/style.css` is their look. Phones and Chrome can install the game as an app.
 * `web/light.js` decides how echoes look, and `web/world.js` draws the meadow they map. The leaves, grass, bark and boards are CC0 photos from [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com), fetched by `tools/textures.sh`.
 * `web/sound.js` makes the sounds, apart from five CC0 recordings from Freesound, fetched and cut by `tools/sounds.sh`: [crickets](https://freesound.org/s/704381/) by ellie.vanderlip, a [great horned owl](https://freesound.org/s/363472/) by Sclolex, a [red-tailed hawk](https://freesound.org/s/575524/) by 1888software, and thunder by [bajko](https://freesound.org/s/399656/) and [BlueDelta](https://freesound.org/s/446753/).
 * `web/storm.js` decides when lightning strikes in the rain. It only changes what you see and hear, not the rules. Thunder follows by the real speed of sound. A strike never flashes more than twice, and with reduced motion turned on it is a soft glow.

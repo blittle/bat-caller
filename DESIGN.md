@@ -60,6 +60,12 @@ The first night should be easy: flying and hunting are never what makes the game
 * If she is still out at sunrise, a red-tailed hawk dives at her out of the sky. Nothing shakes it off, but she is safe if she reaches the barn first, which takes it about four seconds. Hawks and falcons do hunt bats by day.
 * Real owls fly almost silently. The game adds a sound and a ring as fair warning.
 
+## Words
+
+* Every message is one short line. Icons show energy, milk and the time until sunrise.
+* The game teaches while she flies. Each tip shows once, ever, and the settings can start them over. Warnings always show.
+* Each night ends with one fact that fits how it went. The rest, with sources, waits in the "Real bats" sheet.
+
 ## The full game
 
 * **Summer:** hunt, drink, nurse. Ends when the pup flies.
