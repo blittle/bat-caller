@@ -185,7 +185,7 @@ test "the way home ends the night, and so does staying out" {
 }
 
 test "no turn shakes off the hawk, on any night, but the barn is still safe if she is close" {
-    for level in 1..=5 {
+    for level in 1..=4 {
         for way in 0..4 {
             let g = Game.on(5, level.to_u32())
             g.quiet_air()
@@ -356,7 +356,7 @@ test "she leans around a tree in her way" {
 }
 
 test "the first night is calm, and later nights add weather and the owl" {
-    for level in 1..=5 {
+    for level in 1..=4 {
         let g = Game.on(6, level.to_u32())
         let wet: f64 = 0.0
         for _ in 0..180 {
@@ -366,8 +366,8 @@ test "the first night is calm, and later nights add weather and the owl" {
             g.run(60, 0.4, 0.0, false)
             wet = std.f64.max(wet, g.night.rain)
         }
-        assert (wet > 0.9) == (level == 3 || level == 5)
-        assert (g.night.owl != NO_OWL) == (level >= 4)
+        assert (wet > 0.9) == (level == 4)
+        assert (g.night.owl != NO_OWL) == (level >= 3)
     }
     let g = Game.new(1)
     assert !begin(mut g.night, mut g.trees, mut g.insects, mut g.calls, 1, 0)
@@ -386,7 +386,7 @@ fn Game.visit(mut g: Game, time: f64) {
 }
 
 test "each trip home with enough milk is one feed, and the last one wins the night at any hour" {
-    for level in 1..=5 {
+    for level in 1..=4 {
         let g = Game.on(5, level.to_u32())
         g.quiet_air()
         let needs = feeds_needed(level.to_u32())
@@ -455,8 +455,26 @@ fn Game.flying(g: Game) -> u32 {
     count
 }
 
+test "insects crowd the pond and leave the barn alone" {
+    let pond: u32 = 0
+    let barn: u32 = 0
+    for seed in 1..=12 {
+        let g = Game.on(seed.to_u32(), 2)
+        // Past the swarm that waits outside the barn at first.
+        g.night.time = 60.0
+        g.run(1, 0.0, 0.0, false)
+        for i in 0..g.insects.len() {
+            if distance(g.insects[i].x - POND_X, g.insects[i].z - POND_Z) < 34.0 { pond += 1 }
+            if distance(g.insects[i].x - g.night.home_x, g.insects[i].z - g.night.home_z) < 34.0 { barn += 1 }
+        }
+    }
+    assert pond > 12 * 80
+    assert barn < 12 * 16
+}
+
 test "rain grounds most insects, and they come back after it" {
-    let g = Game.on(5, 3)
+    let g = Game.on(5, 4)
+    g.night.owl = NO_OWL
     g.night.time = 40.0
     g.run(1, 0.0, 0.0, false)
     let dry = g.flying()
@@ -472,8 +490,20 @@ test "rain grounds most insects, and they come back after it" {
     assert g.night.rain < 0.1 && g.flying() > 180
 }
 
+test "nothing ends the flight with the pup" {
+    let g = Game.on(5, PUP_FLIES)
+    for i in 0..240 {
+        g.run(60, if i % 9 < 4 { 0.8 } else { -0.3 }, 0.0, i % 2 == 0)
+        assert g.night.state == OUT && g.night.owl == NO_OWL && g.night.rain == 0.0 && g.night.milk == 0.0
+    }
+    g.visit(100.0)
+    assert g.night.state == OUT
+    assert g.night.energy == FULL
+}
+
 test "wind pushes her, and rain shortens echoes and costs energy" {
-    let g = Game.on(5, 3)
+    let g = Game.on(5, 4)
+    g.night.owl = NO_OWL
     g.quiet_air()
     g.night.time = 100.0 - 25.0
     g.night.wait = 0

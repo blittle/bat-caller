@@ -164,7 +164,7 @@ pub fn Night.between(mut n: Night, low: f64, high: f64) -> f64 { low + (high - l
 
 pub fn begin(mut n: Night, mut trees: [Tree], mut insects: [Insect], mut calls: [Call], seed: u32, level: u32) -> bool {
     if trees.len() != MAX_TREES || insects.len() != MAX_INSECTS || calls.len() != MAX_CALLS { return false }
-    if level < 1 || level > LAST_LEVEL { return false }
+    if level < 1 || level > PUP_FLIES { return false }
     n = Night.empty()
     // The meadow is the same every night, so she can learn it. Only the insects change.
     n.rng = MEADOW
@@ -512,6 +512,10 @@ priv fn fly(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call
         n.wait = if n.buzz == 1 { BUZZ_EVERY } else { QUIET_EVERY }
     }
 
+    if n.level == PUP_FLIES {
+        n.energy = FULL
+        return
+    }
     if n.energy <= 0.0 {
         n.energy = 0.0
         n.state = SPENT

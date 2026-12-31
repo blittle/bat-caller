@@ -2,10 +2,12 @@ namespace batcaller
 
 // What each night brings, and its weather. Flying and hunting stay the same: only the world gets harder.
 
-pub const LAST_LEVEL: u32 = 5
+pub const LAST_LEVEL: u32 = 4
+/// The night after the last: the pup flies beside her. No owl, no weather, no hunger, and nothing ends it.
+pub const PUP_FLIES: u32 = 5
 
-pub fn has_weather(level: u32) -> bool { level == 3 || level == 5 }
-pub fn has_owl(level: u32) -> bool { level >= 4 }
+pub fn has_weather(level: u32) -> bool { level == 4 }
+pub fn has_owl(level: u32) -> bool { level >= 3 && level <= LAST_LEVEL }
 
 /// She has milk to give once her energy reaches this.
 pub const MILK_MARK: f64 = 65.0
@@ -24,16 +26,11 @@ pub fn change_weather(mut n: Night) {
     if !has_weather(n.level) { return }
     let key = (n.seed % 1009).to_i64()
     let shift = lattice(key, 501) * 18.0
-    let hard = n.level == 5
-    n.rain = if hard {
-        std.f64.max(shower(n.time, 38.0 + shift, 74.0 + shift), shower(n.time, 112.0 + shift, 144.0 + shift))
-    } else {
-        shower(n.time, 55.0 + shift, 98.0 + shift)
-    }
+    n.rain = shower(n.time, 55.0 + shift, 98.0 + shift)
     // Gusts rise and fall, and the wind wanders around one direction.
     let way = lattice(key, 502) * 6.283185 + 0.6 * std.f64.sin(n.time / 13.0)
     let gust = 0.65 + 0.35 * std.f64.sin(n.time / 3.7 + shift)
-    let force = (if hard { 1.5 } else { 1.0 }) * gust * smooth(n.time / 20.0)
+    let force = gust * smooth(n.time / 20.0)
     n.wind_x = std.f64.cos(way) * force
     n.wind_z = std.f64.sin(way) * force
 }

@@ -21,12 +21,12 @@ export function openDrawing(canvas, core, photos, stars, milkyWay) {
 
   return {
     vp, insect: air.insect,
-    frame({ eye, fwd, right, up, now, clock, linger, dawn, bat, owl, still, rain, cloud, wind, breath, flash, bolt, glow = 1 }) {
+    frame({ eye, fwd, right, up, now, clock, linger, dawn, bat, pup, owl, still, rain, cloud, wind, breath, flash, bolt, glow = 1, moon = 0, roost = null, zoom = 1 }) {
       const dt = clock - before; before = clock;
       if (dt > 0 && dt < 0.099) { slow += (dt - slow) * 0.03; if (slow > 0.0215 && sharp > 0.5) { sharp -= 0.1; slow = 0.016; } }
       const ratio = Math.min(devicePixelRatio || 1, 2) * sharp, W = Math.round(canvas.clientWidth * ratio), H = Math.round(canvas.clientHeight * ratio);
       if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
-      const aspect = W / Math.max(1, H), ty = Math.tan(aspect < 1 ? 0.72 : 0.6), tx = ty * aspect, n = 0.15, f = 320;
+      const aspect = W / Math.max(1, H), ty = Math.tan(aspect < 1 ? 0.72 : 0.6) / zoom, tx = ty * aspect, n = 0.15, f = 320;
       const A = -(f + n) / (f - n), B = (-2 * f * n) / (f - n), dot = v => -(v[0] * eye[0] + v[1] * eye[1] + v[2] * eye[2]);
       const r = [...right, dot(right)], u = [...up, dot(up)], k = [...fwd, dot(fwd)];
       for (let i = 0; i < 4; i++) { vp[i * 4] = r[i] / tx; vp[i * 4 + 1] = u[i] / ty; vp[i * 4 + 2] = -A * k[i] + (i === 3 ? B : 0); vp[i * 4 + 3] = k[i]; }
@@ -34,11 +34,11 @@ export function openDrawing(canvas, core, photos, stars, milkyWay) {
       gl.viewport(0, 0, W, H);
       gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
       sky.draw({ fwd, right, up, tx, ty, vp, dawn, cloud, bolt, part: Math.min(1, now / core.length), now: clock, ratio, still });
-      const lit = hear(now, linger, flash); lit.dawn = dawn; lit.bolt = bolt[1]; lit.glow = glow; lit.mist = rain; lit.eye = eye;
+      const lit = hear(now, linger, flash); lit.dawn = dawn; lit.bolt = bolt[1]; lit.glow = glow; lit.moon = moon; lit.roost = roost; lit.mist = rain; lit.eye = eye;
       const gust = still ? 0.1 : Math.min(1, Math.hypot(...wind) / 1.5);
       world.draw({ vp, lit, eye, fwd, clock: still ? 0 : clock, gust, rain });
       if (owl) owls.draw(owl, lit, vp);
-      if (bat) bats.draw(bat, { vp, eye, dawn: Math.min(dawn, 1.7), bolt: bolt[1], now: clock });
+      for (const b of [bat, pup]) if (b && b.fade !== 0) bats.draw(b, { vp, eye, dawn: Math.min(dawn, 1.7), bolt: bolt[1], moon, now: clock });
       air.draw({ vp, right, up, lit, clock, rain, wind, breath });
     },
     /** Where a point lands on the page, from -1 to 1, or null behind her. */

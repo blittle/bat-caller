@@ -2,8 +2,9 @@
 // Bat calls are far too high for people to hear, so these are pitched down.
 const LOOP = [0.5, 41.36]; // seconds into crickets.mp3 between which it repeats without a seam
 const CRICKETS = 0.22, OWL = 0.8, THUNDER = 0.7, HAWK = 0.55;   // how loud each recording plays
+import { lullaby } from "./music.js";
 export function openSound() {
-  let ctx, out, hiss, air, wet, field, hoots = [], claps = [], screams = [], calls = 0, muted = false;
+  let tune, ctx, out, hiss, air, wet, field, hoots = [], claps = [], screams = [], calls = 0, muted = false;
   const env = (g, t, peak, attack, fall) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + attack + fall); };
   const chain = (pan, g) => { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); p.connect(out); };
   const sweep = (from, to, at, peak, length, pan = 0, type = "sine") => {
@@ -46,6 +47,9 @@ export function openSound() {
       recordings();
     },
     rest: () => ctx?.suspend(),
+    /** The tune for the pup's flight. Its first bar comes after `lead` seconds. */
+    lullaby(lead) { tune?.stop(0.1); tune = ctx ? lullaby(ctx, out, lead) : null; },
+    hushTune() { tune?.stop(); tune = null; },
     mute() { muted = !muted; if (out) out.gain.value = muted ? 0 : 0.7; return muted; },
     quiet: on((t, buzz) => sweep(5200, 3000, t, buzz ? 0.022 : 0.014, 0.012)),
     /** A call, then its echoes: each is { far, pan } with far in meters. */

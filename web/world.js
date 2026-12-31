@@ -17,7 +17,7 @@ void main() { p = a; normal = n; st = uv; what = extra.x; hollow = extra.y; gl_P
 const SOLID_FS = `#version 300 es
 precision highp float;
 in vec3 p, normal; in vec2 st; in float hollow; flat in float what; out vec4 o;
-uniform sampler2D meadow, litter, bark, planks, roof;
+uniform sampler2D meadow, litter, bark, planks, roof; uniform vec4 roost[4]; uniform vec3 hatch;
 ${NOISE}${HEARD}${SHADE}${SHADOW}${MEMORY}${CRUMBLE}
 vec3 raw(sampler2D t, vec2 uv) { vec3 c = texture(t, uv).rgb; return c * c; }
 // Treat dark parts of a photo as hollows, so its grain catches the light.
@@ -28,9 +28,23 @@ vec3 bump(sampler2D t, vec2 uv, vec3 n, float deep) {
   vec3 g = sign(det) * (hx * r1 + hy * r2) * deep;
   return normalize(max(abs(det), 1e-7) * n - g);
 }
+/** What stands between a board and the moon: the frame of the hatch, and the bats that hang on the wall. */
+float shaded(vec3 q) {
+  float free = 1.0, up = hatch.z + 0.12 - q.z;
+  if (up > 0.002) { float r = length((q + MOON * up / MOON.z).xy - hatch.xy); free *= 1.0 - smoothstep(0.79, 0.81, r) * smoothstep(1.05, 1.03, r); }
+  for (int i = 0; i < 4; i += 2) {
+    vec3 a = roost[i].xyz, d = roost[i + 1].xyz - a, w = q - a; float wide = roost[i].w; if (wide <= 0.0) continue;
+    // The nearest that the way to the moon comes to the line of a body.
+    float b = dot(MOON, d), c = dot(d, d), e = dot(MOON, w), f = dot(d, w), k = clamp((f - b * e) / max(1e-4, c - b * b), 0.0, 1.0), s = max(0.0, k * b - e);
+    float away = length(w + MOON * s - d * k), soft = 0.006 + s * 0.10;
+    free *= smoothstep(wide - soft, wide + soft, away);
+    free *= 0.35 + 0.65 * smoothstep(0.0, 0.09, length(w - d * clamp(f / c, 0.0, 1.0)) - wide * 0.8);
+  }
+  return free;
+}
 void main() {
   vec3 n = normalize(normal); float still = remembered(p, n, what < 0.5 ? 0.7 : 0.25);
-  if (dawn + bolt + still < 0.002) { o = vec4(finish(vec3(0.0), vec3(0.0), p), 1.0); return; }
+  if (dawn + bolt + moon + still < 0.002) { o = vec4(finish(vec3(0.0), vec3(0.0), p), 1.0); return; }
   vec3 c; float open = hollow;
   if (what < 0.5) {
     float patchy = noise(p.xz * 0.09), fine = noise(p.xz * 0.7);
@@ -48,12 +62,21 @@ void main() {
     c = raw(planks, st) * (1.35 + 0.9 * board); c = mix(vec3(dot(c, vec3(0.33))), c, 0.75);
     // Rain has bleached the boards from the bottom up, and streaked them below the eaves.
     c *= 0.72 + 0.5 * noise(vec2(p.x * 3.0 + p.z * 3.0, p.y * 0.35)); n = bump(planks, st, n, 0.03);
+    if (moon > 0.0) {
+      // Seen from this near, a photo alone is too smooth: add the raised grain of weathered wood, and silver it.
+      vec2 g = vec2(p.x * 190.0 + noise(p.xy * vec2(9.0, 3.0)) * 9.0, p.y * 5.0); float fine = smoothstep(0.9, 0.25, fwidth(p.x) * 190.0), ridge = mix(0.5, noise(g) * 0.65 + noise(g * vec2(2.3, 3.0)) * 0.35, fine); // too fine to show from far off
+      float slope = noise(g + vec2(0.7, 0.0)) - noise(g - vec2(0.7, 0.0)); n = normalize(n + vec3(slope * 0.75 * fine, 0.0, 0.0));
+      c = mix(c, vec3(dot(c, vec3(0.4))) * vec3(1.0, 0.98, 0.95), 0.45) * (0.55 + 0.9 * ridge); moonlit = shaded(p);
+    }
   } else if (what < 3.5) {
     float rust = smoothstep(0.35, 0.7, noise(p.xz * vec2(0.6, 0.45)) * 0.7 + noise(p.xz * 2.3) * 0.3);
     c = mix(vec3(0.17, 0.18, 0.185), raw(roof, st) * 1.2, rust * 0.85); c *= 0.8 + 0.35 * noise(p.xz * 7.0);
     n = normalize(n + vec3(0.0, 0.0, 0.42) * sin(p.z * 41.0));
   } else if (what < 4.5) { c = vec3(0.004); open = 0.1;
-  } else { c = raw(planks, st) * 2.6; n = bump(planks, st, n, 0.03); }
+  } else {
+    c = raw(planks, st) * 2.6; n = bump(planks, st, n, 0.03);
+    if (moon > 0.0) { float fine = smoothstep(0.9, 0.25, fwidth(st.x) * 420.0), grain = mix(0.5, noise(st * vec2(420.0, 14.0)), fine); n = normalize(n + vec3(grain - 0.5, noise(st * vec2(420.0, 14.0) + 3.0) - 0.5, 0.0) * 0.5 * fine); c = mix(c, vec3(dot(c, vec3(0.4))), 0.45) * (0.5 + 0.8 * grain); moonlit = shaded(p + vec3(0.0, 0.0, 0.001)); }
+  }
   vec3 s = shadowSpot(p + n * 0.12); float shade = 0.0;
   for (int i = 0; i < 4; i++) shade += texture(shadowMap, vec3(s.xy + (vec2(i & 1, i >> 1) - 0.5) * 0.00042, s.z - 0.0009)) * 0.25;
   // Echoes carry the grain of a surface but not its color.
@@ -262,7 +285,12 @@ function build(core, light) {
   board(-2.7, base + 3.85, 2.7, base + 3.85, 0.16, F, 0.14);
   const circle = Array.from({ length: 28 }, (_, i) => [X + 0.8 * Math.cos(i * Math.PI / 14), hatch + 0.8 * Math.sin(i * Math.PI / 14), F + 0.03]);
   face(circle, [0, 0, 1], circle.map(() => [0, 0]), HOLE);
-  for (let i = 0; i < 14; i++) { const a = i * Math.PI / 7, b = (i + 1.02) * Math.PI / 7; board(0.92 * Math.cos(a), hatch + 0.92 * Math.sin(a), 0.92 * Math.cos(b), hatch + 0.92 * Math.sin(b), 0.24, F, 0.12); }
+  // Its frame: fourteen short boards, cut to meet at the corners.
+  for (let i = 0; i < 14; i++) {
+    const a = i * Math.PI / 7, b = a + Math.PI / 7 - 0.006, u = rnd(), at = (r, q, z) => [X + r * Math.cos(q), hatch + r * Math.sin(q), z], m = (a + b) / 2, L = 0.42 / 2.6, W = 0.24 / 2.6;
+    face([at(1.05, a, F + 0.12), at(1.05, b, F + 0.12), at(0.79, b, F + 0.12), at(0.79, a, F + 0.12)], [0, 0, 1], [[u, 0], [u, L], [u + W, L], [u + W, 0]], TRIM);
+    for (const [r, e] of [[1.05, 1], [0.79, -1]]) face([at(r, a, F + 0.12), at(r, b, F + 0.12), at(r, b, F), at(r, a, F)], [e * Math.cos(m), e * Math.sin(m), 0], [[u, 0], [u, L], [u + 0.05, L], [u + 0.05, 0]], TRIM, 0.6);
+  }
   return { solid: new Float32Array(v), index: new Uint32Array(ix), leaf: new Float32Array(leaf), reed: new Float32Array(reed), high };
 }
 
@@ -341,7 +369,7 @@ export function openWorld(gl, core, photos, corners, light) {
       const use = prog => { gl.useProgram(prog.p); gl.uniformMatrix4fv(prog.u("vp"), false, vp); lightUniforms(gl, prog, lit); gl.uniform1f(prog.u("clock"), clock); gl.uniform1f(prog.u("gust"), gust); bind(prog, "shadowMap", 6, shadowMap); gl.uniformMatrix4fv(prog.u("shadowAt"), false, shadowAt);
         maps.forEach(({ m }, i) => bind(prog, "memoryMap" + i, 9 + i, m.map)); gl.uniformMatrix4fv(prog.u("memoryAt"), false, views); gl.uniform4fv(prog.u("memoryPos"), places); gl.uniform2fv(prog.u("memoryHow"), times); };
       gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
-      use(solid); surfaces.forEach(([k, t], i) => bind(solid, k, 1 + i, t));
+      use(solid); gl.uniform4fv(solid.u("roost"), lit.roost ?? new Float32Array(16)); gl.uniform3f(solid.u("hatch"), BARN.x, BARN.base + 7.4, BARN.z + BARN.hl); surfaces.forEach(([k, t], i) => bind(solid, k, 1 + i, t));
       gl.bindVertexArray(solidVao); gl.drawElements(gl.TRIANGLES, made.index.length, gl.UNSIGNED_INT, 0);
       use(water); gl.uniform1f(water.u("rain"), rain); gl.bindVertexArray(waterVao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);

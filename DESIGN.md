@@ -17,7 +17,7 @@ Still open: who it is for. Children in a classroom need shorter sessions and gen
 
 ## This test
 
-Five nights of 200 seconds each. Eat enough to have milk for the pup, and get home before sunrise.
+Four nights of 200 seconds each, then the pup's first flight. Eat enough to have milk for the pup, and get home before sunrise.
 
 | Call | Shows the land | Shows moths | Shows midge swarms | Moths hear it | Energy |
 |---|---|---|---|---|---|
@@ -49,21 +49,30 @@ The first night should be easy: flying and hunting are never what makes the game
 |---|---|
 | 1 | Nothing: warm and still |
 | 2 | The pup needs two feeds, not one |
-| 3 | Pup, wind and one shower |
-| 4 | Pup and a great horned owl |
-| 5 | Pup, owl, stronger wind and two showers. If she succeeds, the pup flies |
+| 3 | Pup and a great horned owl |
+| 4 | Pup, owl, wind and one shower |
+| 5 | The pup's first flight. Nothing can go wrong |
 
 * A night that goes wrong is tried again. Nothing is lost for good.
 * One rule wins every night: fill her energy to the mark (65), fly home, and that is one feed. Night 1 needs one and the others two. The last feed wins at once, at any hour.
 * Milk once made is hers until she feeds, so the flight home never takes it back.
 * A feed costs 36 energy, so even from full she must hunt again before the next.
 * The night waits while she is in the barn, and she leaves when the player chooses. Coming home without milk costs nothing. In the last 15 seconds before sunrise, coming home ends the night.
-* The air holds 160 midges in 20 swarms, and 40 moths.
+* The air holds 160 midges in 20 swarms, and 40 moths. Eight swarms keep to the pond, where real little brown bats hunt most, and few insects fly near the barn. So she must go out and find her way back.
 * Rain shortens echoes by 30%, grounds about four in five insects and makes flying cost 60% more.
 * The owl can't hear her calls, because owls don't hear sounds that high. It watches from a treetop and dives. It is faster than she is and follows any turn, so without a dive it nearly always strikes. One strike costs 15 energy, and the second kills. It never dives near the barn.
 * If she is still out at sunrise, a red-tailed hawk dives at her out of the sky. Nothing shakes it off, but she is safe if she reaches the barn first, which takes it about four seconds. Hawks and falcons do hunt bats by day.
 * **Dive** is its own button (E or right-click with a keyboard and mouse), shown on phones only on the nights with an owl, at the bottom left. Ping is at the bottom right. She drops aside, the way she steers or else away from the owl. In the last 0.9 seconds before the owl arrives, that makes it shoot past. A dive costs 1 energy and she rests 1.1 seconds before the next, so diving too early is a mistake. Pinging never dodges.
 * Real owls fly almost silently. She hears it by her own calls coming back off it: pips that quicken and rise as it nears, from its side. A ring closes around her in step, and turns red when it is time to dive.
+
+## The ending
+
+* Winning night 4 opens night 5, the pup's first flight: a five-second film at the barn, then half a minute in the air beside it.
+* The player flies as before, with no owl, weather, hunger or gauges. The pup wobbles at first, learns, and flies a ring around her.
+* The film opens like a photo: by moonlight, both bats hang head down on the boards with folded wings, as real ones roost. No echo shows until the pup calls in the air.
+* The pup calls about every six seconds, and answers her pings.
+* It leaves to the south and climbs into the Milky Way, where it grows small and fades. She turns after it by herself, the view tilts up, and rings from its calls show where it is. The last second is only stars.
+* The tune is a music box lullaby in G, written as notes in `web/music.js`. Its first bar starts when the pup's wings catch the air.
 
 ## Words
 

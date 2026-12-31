@@ -21,6 +21,8 @@ button:active { transform: scale(.95); opacity: .8; }
 /* In flight */
 #hud { position: fixed; inset: 0; pointer-events: none; background: linear-gradient(#05070d99, transparent 110px); }
 #food { position: absolute; top: var(--top); left: var(--left-edge); width: min(240px, 36vw); }
+#veil { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .35s; } #veil.on { opacity: 1; }
+#hud.free #food, #hud.free #sky, #hud.free #pup, #hud.free #home { display: none; }
 .gauge { display: flex; align-items: center; gap: 9px; height: 24px; margin: 10px 0; color: var(--ink); }
 .gauge svg { width: 17px; height: 17px; fill: currentColor; stroke: none; } .gauge .rays { stroke: currentColor; stroke-width: 2; }
 #sky { position: absolute; top: var(--top); right: calc(var(--right) + 58px); width: min(210px, 34vw); }
@@ -108,3 +110,7 @@ button.line { width: 100%; text-align: left; font: inherit; cursor: pointer; }
 @keyframes rise { from { transform: translateY(100%); } }
 @keyframes wait { to { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { *, ::after { animation: none !important; transition: none !important; } button:active { transform: none; } }
+/* Phones: install the game from the home screen. */
+.get { position: absolute; top: calc(env(safe-area-inset-top) + 16px); left: calc(env(safe-area-inset-left) + 16px); display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px 0 14px; border: 0; border-radius: 22px; background: var(--accent); color: #0a1020; font: inherit; font-size: 16px; font-weight: 650; }
+.get[hidden] { display: none; } .get svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } .get:active { opacity: .8; }
+.panel p + .fact { margin-top: 18px; }

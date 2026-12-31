@@ -4,7 +4,7 @@
 
 You are a little brown bat. The world is dark until you call, and each call shows its shape for a moment.
 
-This is a first test: one meadow and five nights of raising a pup. It exists to answer one question: **is it fun to fly by memory between calls?** [DESIGN.md](DESIGN.md) has the plan for the full game.
+This is a first test: one meadow and four nights of raising a pup, until it flies on the fifth. It exists to answer one question: **is it fun to fly by memory between calls?** [DESIGN.md](DESIGN.md) has the plan for the full game.
 
 ## Play
 
@@ -33,9 +33,10 @@ tools/deploy.sh   # builds, then pushes the web folder to the gh-pages branch, i
 
 * `src`: the rules, in Blood. No drawing, clock or outside randomness, so a seed and the same steering always give the same night.
 * `web`: the page, in plain JavaScript and WebGL. It draws and plays sound, and holds no rules about flight, calls or insects.
-* `web/screens.js` holds the words and panels: home, pause, the end of a night, settings, and the "Real bats" sheet with facts and credits. `web/style.css` is their look. Phones and Chrome can install the game as an app. `web/install.js` offers that, and `web/sw.js` keeps the published game on the device, so it also works with no network.
+* `web/screens.js` holds the words and panels: home, pause, the end of a night, settings, and the "Real bats" sheet with facts and credits. `web/style.css` is their look. Phones and Chrome can install the game as an app, from a button on the home screen or in the settings. `web/install.js` offers that, and `web/sw.js` keeps the published game on the device, so it also works with no network.
 * `web/light.js` decides how echoes look, and `web/world.js` draws the meadow they map. The leaves, grass, bark and boards are CC0 photos from [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com), fetched by `tools/textures.sh`.
 * `web/sound.js` makes the sounds, apart from five CC0 recordings from Freesound, fetched and cut by `tools/sounds.sh`: [crickets](https://freesound.org/s/704381/) by ellie.vanderlip, a [great horned owl](https://freesound.org/s/363472/) by Sclolex, a [red-tailed hawk](https://freesound.org/s/575524/) by 1888software, and thunder by [bajko](https://freesound.org/s/399656/) and [BlueDelta](https://freesound.org/s/446753/).
 * `web/storm.js` decides when lightning strikes in the rain. It only changes what you see and hear, not the rules. Thunder follows by the real speed of sound. A strike never flashes more than twice, and with reduced motion turned on it is a soft glow.
 * `web/bat.js` draws the bat, and `web/sky.js` the sky. Star positions, brightness and color come from the [Yale Bright Star Catalog](http://tdc-www.harvard.edu/catalogs/bsc5.html), packed by `tools/stars.py`. The Milky Way is [NASA's Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851), prepared by `tools/milkyway.sh`. Credit: NASA/Goddard Space Flight Center Scientific Visualization Studio, with data from ESA's Gaia, Hipparcos and Tycho.
+* `web/pup.js` plays the pup's first flight on night 5, and `web/music.js` its lullaby. Add `?ending` to the address to see it at once, or `?ending=16` to start 16 seconds into the flight.
 * Add `?night=4` to the address to start on the fourth night, and `&seed=7` to choose its insects.

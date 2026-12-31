@@ -10,6 +10,10 @@ pub const MIDGES: u64 = 160
 pub const MOTHS: u64 = 40
 pub const MAX_INSECTS: u64 = 200
 const PER_SWARM: u64 = 8
+/// This many of the 20 swarms keep to the pond. The rest form in the meadow.
+const AT_POND: u32 = 8
+/// Few insects fly this near the barn, so she must go out to hunt.
+const BARN_QUIET: f64 = 34.0
 /// Swarms break up and form somewhere else this often, so no spot feeds her all night.
 const SWARM_LASTS: f64 = 50.0
 
@@ -66,7 +70,7 @@ fn Insect.gather(mut b: Insect, n: Night, trees: [Tree]) {
     let key = b.swarm.to_i64() * 31 + (n.seed % 1009).to_i64()
     let u = lattice(key, turn * 7 + 1) * 2.0 - 1.0
     let v = lattice(key, turn * 7 + 2) * 2.0 - 1.0
-    let early = b.swarm == 2 && n.time < 40.0
+    let early = b.swarm == AT_POND && n.time < 40.0
     let mark = if early { -2.0 } else { turn.to_f64() }
     if b.moved == mark { return }
     b.moved = mark
@@ -76,12 +80,12 @@ fn Insect.gather(mut b: Insect, n: Night, trees: [Tree]) {
         b.az = -36.0
         return
     }
-    if b.swarm < 2 {
-        b.ax = POND_X + u * 16.0
-        b.az = POND_Z + v * 16.0
+    if b.swarm < AT_POND {
+        b.ax = POND_X + u * 21.0
+        b.az = POND_Z + v * 21.0
     } else {
         b.ax = u * 58.0
-        b.az = 8.0 + v * 58.0
+        b.az = 16.0 + v * 50.0
     }
     // Never inside a treetop, where she can't follow. Twice, in case one tree pushes it into the next.
     for _ in 0..2 {
@@ -102,7 +106,6 @@ pub fn fill_air(mut n: Night, trees: [Tree], mut insects: [Insect]) {
     for i in 0..insects.len() {
         insects[i] = Insect.empty()
         if i < MIDGES {
-            // Two swarms keep to the water. The rest form anywhere in the meadow.
             insects[i].swarm = (i / PER_SWARM).to_u32()
         } else {
             insects[i].kind = MOTH
@@ -125,13 +128,13 @@ fn Insect.arrive(mut b: Insect, mut n: Night, trees: [Tree]) {
         b.vz = 0.0
         return
     }
-    // Moths never appear right beside her.
+    // Moths never appear right beside her, or near the barn.
     let placed = false
     for _ in 0..12 {
         if !placed {
             b.x = n.between(-75.0, 75.0)
             b.z = n.between(-60.0, 75.0)
-            placed = distance(b.x - n.x, b.z - n.z) > 25.0
+            placed = distance(b.x - n.x, b.z - n.z) > 25.0 && distance(b.x - n.home_x, b.z - n.home_z) > BARN_QUIET
         }
     }
     b.level = surface(b.x, b.z) + n.between(1.8, 4.5)
