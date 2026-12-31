@@ -68,7 +68,7 @@ The first night should be easy: flying and hunting are never what makes the game
 
 * The page is cool white and pale blue. Crimson means danger, and nothing else.
 * Every message is one short line. Icons show energy, milk and the time until sunrise.
-* The game teaches while she flies. Each tip shows once, ever, and the settings can start them over. Warnings always show.
+* Night 1 opens with the controls and the goal, once each visit. After that, the game teaches while she flies. Each tip shows once, ever, and the settings can start them over. Warnings always show.
 * Each night ends with one fact that fits how it went. The rest, with sources, waits in the "Real bats" sheet.
 
 ## The full game

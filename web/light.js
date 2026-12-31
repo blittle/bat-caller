@@ -57,7 +57,7 @@ float crumble(vec3 p) {
   return left * (line * 1.5 + 0.09);
 }`;
 export const SHADE = `
-uniform float dawn, mist, bolt; uniform vec3 eye; // bolt: how bright lightning is right now
+uniform float dawn, mist, bolt, glow; uniform vec3 eye; // bolt: how bright lightning is right now. glow: how bright echoes are
 const vec3 KEY = ${v3(KEY)}, SUN = vec3(0.77, 0.26, -0.58), PALE = vec3(0.70, 0.84, 1.0);
 vec3 film(vec3 c) {
   // In dim light the eye sees less color, and more blue than red.
@@ -72,7 +72,7 @@ vec3 light(vec3 n, float shade, float hollow) {
 /** c: the lit surface. ghost: echoes on top of it, which have no color of their own. */
 vec3 finish(vec3 c, vec3 ghost, vec3 p) {
   float haze = 1.0 - exp(-length(p - eye) * (0.0042 + 0.012 * mist));
-  return film(mix(c, dawn * vec3(0.125, 0.105, 0.115) + bolt * vec3(0.040, 0.048, 0.066), haze)) + ghost;
+  return film(mix(c, dawn * vec3(0.125, 0.105, 0.115) + bolt * vec3(0.040, 0.048, 0.066), haze)) + ghost * glow;
 }`;
 export const SHADOW = `
 uniform highp sampler2DShadow shadowMap; uniform mat4 shadowAt;
@@ -82,11 +82,11 @@ vec3 shadowSpot(vec3 p) { return (shadowAt * vec4(p, 1.0)).xyz * 0.5 + 0.5; }`;
 export function lightUniforms(gl, prog, lit) {
   gl.uniform1i(prog.u("heard"), lit.count); gl.uniform1f(prog.u("now"), lit.now);
   if (lit.count) { gl.uniform4fv(prog.u("callPos"), lit.pos, 0, lit.count * 4); gl.uniform4fv(prog.u("callDir"), lit.dir, 0, lit.count * 4); gl.uniform4fv(prog.u("callHow"), lit.how, 0, lit.count * 4); }
-  gl.uniform1f(prog.u("dawn"), lit.dawn); gl.uniform1f(prog.u("mist"), lit.mist); gl.uniform1f(prog.u("bolt"), lit.bolt); gl.uniform3fv(prog.u("eye"), lit.eye);
+  gl.uniform1f(prog.u("dawn"), lit.dawn); gl.uniform1f(prog.u("mist"), lit.mist); gl.uniform1f(prog.u("bolt"), lit.bolt); gl.uniform1f(prog.u("glow"), lit.glow); gl.uniform3fv(prog.u("eye"), lit.eye);
 }
 
 export function openLight(core, loudSlots) {
-  const lit = { count: 0, now: 0, pos: new Float32Array(CALLS * 4), dir: new Float32Array(CALLS * 4), how: new Float32Array(CALLS * 4), dawn: 0, bolt: 0, mist: 0, eye: [0, 0, 0], maps: [] };
+  const lit = { count: 0, now: 0, pos: new Float32Array(CALLS * 4), dir: new Float32Array(CALLS * 4), how: new Float32Array(CALLS * 4), dawn: 0, bolt: 0, glow: 1, mist: 0, eye: [0, 0, 0], maps: [] };
   return (now, linger, extra) => {
     lit.count = 0; lit.now = now; lit.maps = [];
     const loud = [], add = (c, k, slot = 0) => {
@@ -96,7 +96,7 @@ export function openLight(core, loudSlots) {
       lit.pos.set([c[0], c[1], c[2], c[6] * k.reach], i); lit.dir.set([c[3], c[4], c[5], c[7]], i); lit.how.set([k.from, k.to, life, k.gain], i);
 if (k === LOUD) loud.push({ at: [c[0], c[1], c[2]], dir: [c[3], c[4], c[5]], reach: c[6] * k.reach, born: c[7], life, slot });
     };
-    if (extra) add(extra, LOUD);
+    if (extra) extra.forEach((c, i) => add(c, LOUD, i));
     else for (let i = 0; i < core.maxCalls; i++) add(core.call(i), i < loudSlots ? LOUD : QUIET, i);
     loud.sort((a, b) => b.born - a.born);
     const left = m => m.reach * Math.max(0, 1 - (now - m.born) / m.life), rest = loud.slice(1).sort((a, b) => left(b) - left(a));

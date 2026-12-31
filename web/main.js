@@ -7,7 +7,7 @@ import { openStorm } from "./storm.js";
 import { openScreens, factFor, drops } from "./screens.js";
 
 const $ = id => document.getElementById(id);
-const DT = 1 / 60, DODGE = 0.9, LATE = 50;
+const DT = 1 / 60, DODGE = 0.9, PULSE = 2.4, LATE = 50;
 const calm = matchMedia("(prefers-reduced-motion: reduce)"), coarse = matchMedia("(pointer: coarse)").matches;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const recall = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
@@ -24,7 +24,7 @@ async function open() {
   if (wish.has("debug")) { window.batCore = core; window.batStorm = storm; } // for the page check in tools
 
   let mode = "title", linger = +recall("linger", 1) || 1, left = 0, last = 0, clock = 0;
-  let was = null, look = null, told = new Set(), learned = new Set(recall("learned", "").split(",")), tipsOn = recall("tips", "1") === "1", quietNow = recall("muted", "0") === "1", sayUntil = 0, nextPup = 0, pupAt = -9, nights = 0, flashed = null;
+  let was = null, look = null, told = new Set(), learned = new Set(recall("learned", "").split(",")), tipsOn = recall("tips", "1") === "1", quietNow = recall("muted", "0") === "1", sayUntil = 0, nextPup = 0, pupAt = -9, nights = 0, flashed = null, pulse = 0;
   const night = v => clamp(Math.round(+v) || 1, 1, core.lastLevel);
   let level = night(wish.get("night") ?? recall("night", 1)), reached = Math.max(level, night(recall("furthest", 1))), nextHoot = 0, hoots = -9, nextBlip = 0, side0 = 1;
 
@@ -33,8 +33,8 @@ async function open() {
   const NAMES = { ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down", Space: "call" };
   addEventListener("keydown", e => {
     if (e.code === "KeyM" && !e.repeat && !screens.busy) { hush(!quietNow); say(quietNow ? "Sound off" : "Sound on", 1.5); }
-    if (e.code === "Escape" && !e.repeat && !screens.busy) { if (mode === "fly") return pause(); if (mode === "pause") return resume(); }
-    if (e.code === "Enter" && !e.repeat && mode !== "fly" && !e.target.closest?.("button, a, input")) { e.preventDefault(); return screens.enter(); }
+    if (e.code === "Escape" && !e.repeat && !screens.busy) { if (mode === "fly") return pause(); if (mode === "pause") return resume(); if (teaching) return title(); }
+    if ((e.code === "Enter" || (e.code === "Space" && teaching)) && !e.repeat && mode !== "fly" && !screens.busy && !e.target.closest?.("button, a, input")) { e.preventDefault(); return screens.enter(); }
     if (e.code === "KeyE" && !e.repeat && mode === "fly") diving = true;
     const k = NAMES[e.code];
     if (!k || mode !== "fly") return;
@@ -90,6 +90,7 @@ async function open() {
   }, coarse);
   const cover = () => { $("hud").hidden = true; buttons(false); };
   function title() {
+    if (teaching) taught = teaching = false;
     letGo(); sound.rest(); storm.clear(); cover(); mode = "title"; look = null; flashed = null;
     screens.home({ level, open: reached, play: begin, pick: v => { level = v; keep("night", v); title(); } });
   }
@@ -99,7 +100,16 @@ async function open() {
   }
   function resume() { sound.start(); show(); }
   function show() { screens.hide(); $("hud").hidden = false; buttons(coarse); left = 0; mode = "fly"; }
+  // Night 1 opens with the controls, once each visit.
+  let taught = false, teaching = false;
   function begin() {
+    if (level === 1 && !taught) {
+      taught = teaching = true; cover();
+      screens.guide({ start: begin, home: title });
+      return;
+    }
+    if (teaching) { learned.add("start"); keep("learned", [...learned].join(",")); }
+    teaching = false;
     sound.start(); letGo(); mouse.on = false;
     const n = core.start(nights++ === 0 && asked ? asked : 1 + Math.floor(Math.random() * 4e9), level);
     was = { ...n }; look = null; told = new Set(); nextPup = 12; pupAt = -9; nextHoot = 6; hoots = -9; nextBlip = 0; storm.clear();
@@ -229,8 +239,9 @@ async function open() {
     if (mode === "title") {
       const a = clock * 0.03 + 0.6;
       dir = unit([Math.sin(a), -0.02, Math.cos(a)]); p = [5, 5.5, -25];
-      // Now and then a call sounds out the valley behind the title.
-      if (!flashed || clock - flashed[7] > 7) flashed = [...p, ...dir, 50, clock];
+      // Calls keep sounding out the valley behind the title. Each starts before the last has crumbled, so it is never black.
+      if (!flashed) flashed = Array.from({ length: LOUD_SLOTS }, () => [0, 0, 0, 0, 0, 1, 0, -99]);
+      if (clock - flashed[pulse % LOUD_SLOTS][7] > PULSE) flashed[++pulse % LOUD_SLOTS] = [...p, ...dir, 50, clock];
       flash = flashed;
     } else {
       const level = Math.sqrt(1 - n.climb * n.climb);
@@ -263,7 +274,7 @@ async function open() {
     }
     // Past sunrise the light comes up fast, to well above dawn's 1.
     const d = clamp((n.time - (core.length - LATE)) / LATE, 0, 1), day = clamp((n.time - core.length + 0.5) / 2.5, 0, 1);
-    drawing.frame({ eye, fwd, right, up, now: flash ? clock : n.time, clock, bat, owl, breath, flash, rain: mode === "title" ? 0 : n.rain, wind: mode === "title" ? [0.3, 0.2] : [n.windX, n.windZ], cloud: mode === "title" ? 0 : n.level === 3 || n.level === 5 ? 0.5 + 0.5 * n.rain : 0, still: calm.matches, linger, bolt: mode === "title" ? [0, 0, 0, 0] : storm.light(n.time, calm.matches), dawn: mode === "title" ? 0 : d * d * (3 - 2 * d) + 2.4 * day * day * (3 - 2 * day) });
+    drawing.frame({ eye, fwd, right, up, now: flash ? clock : n.time, clock, bat, owl, breath, flash, rain: mode === "title" ? 0 : n.rain, wind: mode === "title" ? [0.3, 0.2] : [n.windX, n.windZ], cloud: mode === "title" ? 0 : n.level === 3 || n.level === 5 ? 0.5 + 0.5 * n.rain : 0, still: calm.matches, linger: mode === "title" ? 2.6 : linger, glow: mode === "title" ? 2.4 : 1, bolt: mode === "title" ? [0, 0, 0, 0] : storm.light(n.time, calm.matches), dawn: mode === "title" ? 0 : d * d * (3 - 2 * d) + 2.4 * day * day * (3 - 2 * day) });
   }
   const meter = (id, v) => { v = String(Math.round(clamp(v, 0, 100))); if ($(id).getAttribute("aria-valuenow") !== v) $(id).setAttribute("aria-valuenow", v); };
   function hud(n) {

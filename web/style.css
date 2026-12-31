@@ -60,7 +60,7 @@ button:active { transform: scale(.95); opacity: .8; }
 #screen { position: fixed; inset: 0; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; align-items: center; padding: var(--top) var(--right) var(--bottom) var(--left-edge); text-align: center; animation: in .3s ease-out; }
 #screen nav { position: absolute; top: var(--top); right: var(--right); display: flex; gap: 10px; }
 #screen section { width: min(360px, 100%); flex: none; }
-.home { background: linear-gradient(transparent 35%, #05070dd9 78%); }
+.home { background: linear-gradient(transparent 50%, #05070db8 88%); }
 .home h1 { margin: auto 0; padding: 56px 0 20px; font-size: clamp(44px, 12vw, 84px); font-weight: 750; letter-spacing: -.035em; line-height: 1; text-shadow: 0 2px 30px #000; }
 .home h2 { font-size: 20px; font-weight: 650; } .home p { margin: 2px 0 20px; color: var(--soft); }
 .loading h1 { animation: wait 1.4s ease-in-out infinite alternate; }
@@ -73,10 +73,13 @@ button:active { transform: scale(.95); opacity: .8; }
 .panel h1 { font-size: 27px; font-weight: 700; letter-spacing: -.015em; line-height: 1.15; text-wrap: balance; }
 .panel p { margin-top: 6px; color: var(--soft); text-wrap: balance; }
 .panel dl { margin: 18px 0; } dl div { display: flex; justify-content: space-between; padding: 9px 2px; } dl div + div { border-top: 1px solid var(--fill); } dt { font-weight: 600; } dd { color: var(--soft); }
+.lesson div { align-items: center; min-height: 52px; } .lesson dt { font-weight: 500; color: var(--soft); } .lesson dd { color: var(--ink); font-weight: 600; text-align: right; }
+kbd { display: inline-block; min-width: 34px; margin: 0 2px; padding: 4px 10px; border-radius: 9px; background: var(--fill); box-shadow: 0 2px 0 #eef2fa40; color: var(--ink); font: inherit; font-size: 15px; font-weight: 650; text-align: center; }
+.panel .goal { margin: 0 0 20px; color: var(--accent); }
 .tally { display: flex; gap: 8px; margin: 18px 0; list-style: none; }
 .tally li { flex: 1; padding: 11px 4px; border-radius: 16px; background: var(--fill); color: var(--soft); font-size: 14px; } .tally b { display: block; color: var(--ink); font-size: 25px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .panel .fact { margin: 0 0 20px; color: var(--accent); font-size: 16px; }
-@media (max-height: 480px) { #say { bottom: var(--bottom); } .panel nav { flex-direction: column; } .panel section { padding: 16px 20px 12px; } .tally, .panel dl { margin: 10px 0; } .tally li { padding: 5px; } .panel .fact { margin-bottom: 12px; } dl div { padding: 5px 2px; } .home h1 { padding: 8px 0; font-size: 44px; } .home p { margin-bottom: 10px; } .nights { margin-bottom: 8px; } .main { min-height: 46px; } }
+@media (max-height: 480px) { #say { bottom: var(--bottom); } .panel nav { flex-direction: column; } .panel section { padding: 16px 20px 12px; } .tally, .panel dl { margin: 10px 0; } #screen section:has(.lesson) { width: min(620px, calc(100% - 130px)); } .panel .lesson { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; } .lesson div { min-height: 44px; } .lesson div:nth-child(2) { border-top: 0; } .panel .goal { margin-bottom: 10px; } .tally li { padding: 5px; } .panel .fact { margin-bottom: 12px; } dl div { padding: 5px 2px; } .home h1 { padding: 8px 0; font-size: 44px; } .home p { margin-bottom: 10px; } .nights { margin-bottom: 8px; } .main { min-height: 46px; } }
 
 /* Settings and facts */
 #sheet { width: min(460px, 100vw); max-width: none; max-height: min(680px, 88dvh); margin: auto; padding: 0; border: 0; border-radius: 28px; background: #171b27; color: var(--ink); overflow: hidden; }

@@ -21,7 +21,7 @@ export function openDrawing(canvas, core, photos, stars, milkyWay) {
 
   return {
     vp, insect: air.insect,
-    frame({ eye, fwd, right, up, now, clock, linger, dawn, bat, owl, still, rain, cloud, wind, breath, flash, bolt }) {
+    frame({ eye, fwd, right, up, now, clock, linger, dawn, bat, owl, still, rain, cloud, wind, breath, flash, bolt, glow = 1 }) {
       const dt = clock - before; before = clock;
       if (dt > 0 && dt < 0.099) { slow += (dt - slow) * 0.03; if (slow > 0.0215 && sharp > 0.5) { sharp -= 0.1; slow = 0.016; } }
       const ratio = Math.min(devicePixelRatio || 1, 2) * sharp, W = Math.round(canvas.clientWidth * ratio), H = Math.round(canvas.clientHeight * ratio);
@@ -34,7 +34,7 @@ export function openDrawing(canvas, core, photos, stars, milkyWay) {
       gl.viewport(0, 0, W, H);
       gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
       sky.draw({ fwd, right, up, tx, ty, vp, dawn, cloud, bolt, part: Math.min(1, now / core.length), now: clock, ratio, still });
-      const lit = hear(now, linger, flash); lit.dawn = dawn; lit.bolt = bolt[1]; lit.mist = rain; lit.eye = eye;
+      const lit = hear(now, linger, flash); lit.dawn = dawn; lit.bolt = bolt[1]; lit.glow = glow; lit.mist = rain; lit.eye = eye;
       const gust = still ? 0.1 : Math.min(1, Math.hypot(...wind) / 1.5);
       world.draw({ vp, lit, eye, fwd, clock: still ? 0 : clock, gust, rain });
       if (owl) owls.draw(owl, lit, vp);
