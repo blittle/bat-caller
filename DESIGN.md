@@ -48,13 +48,16 @@ The first night should be easy: flying and hunting are never what makes the game
 | Night | Adds |
 |---|---|
 | 1 | Nothing: warm and still |
-| 2 | The pup needs a visit partway through the night, and another before sunrise |
+| 2 | The pup needs two feeds, not one |
 | 3 | Pup, wind and one shower |
 | 4 | Pup and a great horned owl |
 | 5 | Pup, owl, stronger wind and two showers. If she succeeds, the pup flies |
 
 * A night that goes wrong is tried again. Nothing is lost for good.
-* One visit gives at most 45 of the 60 milk the pup needs, so a single visit at the end is never enough.
+* One rule wins every night: fill her energy to the mark (65), fly home, and that is one feed. Night 1 needs one and the others two. The last feed wins at once, at any hour.
+* A feed costs 36 energy, so even from full she must hunt again before the next.
+* The night waits while she is in the barn, and she leaves when the player chooses. Coming home without milk costs nothing. In the last 15 seconds before sunrise, coming home ends the night.
+* The air holds 160 midges in 20 swarms, and 40 moths.
 * Rain shortens echoes by 30%, grounds half the insects and makes flying cost 60% more.
 * The owl can't hear her calls, because owls don't hear sounds that high. It watches from a treetop and dives. It is faster than she is but turns wider, so a hard turn as it arrives shakes it off. One strike costs 15 energy, and the second kills. It never dives near the barn.
 * If she is still out at sunrise, a red-tailed hawk dives at her out of the sky. Nothing shakes it off, but she is safe if she reaches the barn first, which takes it about four seconds. Hawks and falcons do hunt bats by day.

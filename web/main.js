@@ -1,13 +1,13 @@
-import { loadCore, HOME, SPENT, DAYLIGHT, CAUGHT, PERCHED, DIVING, LEAVING, HAWK, MOTH, LOUD_SLOTS } from "./core.js";
+import { loadCore, OUT, INSIDE, HOME, SPENT, DAYLIGHT, CAUGHT, PERCHED, DIVING, LEAVING, HAWK, MOTH, LOUD_SLOTS } from "./core.js";
 import { BARN } from "./world.js";
 import { loadPhotos } from "./photos.js";
 import { openDrawing } from "./draw.js";
 import { openSound } from "./sound.js";
 import { openStorm } from "./storm.js";
-import { openScreens, factFor } from "./screens.js";
+import { openScreens, factFor, drops } from "./screens.js";
 
 const $ = id => document.getElementById(id);
-const DT = 1 / 60, FED = 70, PUP_NEEDS = 60, LATE = 50;
+const DT = 1 / 60, LATE = 50;
 const calm = matchMedia("(prefers-reduced-motion: reduce)"), coarse = matchMedia("(pointer: coarse)").matches;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const recall = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
@@ -49,7 +49,7 @@ async function open() {
     mouse.x = (e.clientX / innerWidth) * 2 - 1; mouse.y = 1 - (e.clientY / innerHeight) * 2;
   });
   view.addEventListener("pointerdown", e => {
-    if (e.pointerType === "touch") { touch.id = e.pointerId; touch.x0 = e.clientX; touch.y0 = e.clientY; touch.x = touch.y = 0; $("callButton").hidden = false; }
+    if (e.pointerType === "touch") { touch.id = e.pointerId; touch.x0 = e.clientX; touch.y0 = e.clientY; touch.x = touch.y = 0; $("callButton").hidden = core.night.state === INSIDE; }
     else if (e.button === 0) mouse.down = true;
   });
   const lift = e => { if (e.pointerId === touch.id) { touch.id = null; touch.x = touch.y = 0; } if (e.pointerType !== "touch") mouse.down = false; };
@@ -57,6 +57,8 @@ async function open() {
   $("callButton").addEventListener("pointerdown", e => { e.preventDefault(); touch.call = true; });
   for (const t of ["pointerup", "pointercancel", "pointerleave"]) $("callButton").addEventListener(t, () => (touch.call = false));
   $("callButton").addEventListener("contextmenu", e => e.preventDefault());
+  let leaving = false;
+  $("flyOut").addEventListener("click", () => (leaving = true));
   $("pauseButton").addEventListener("click", () => mode === "fly" && pause());
   addEventListener("contextmenu", e => { if (!e.target.closest("a")) e.preventDefault(); });
   const letGo = () => { keys.clear(); mouse.down = false; touch.call = false; touch.id = null; touch.x = touch.y = 0; };
@@ -66,7 +68,7 @@ async function open() {
   function steering() {
     const kx = keys.has("right") - keys.has("left"), ky = keys.has("up") - keys.has("down");
     const x = kx || (touch.id !== null ? touch.x : mouse.on ? ease(mouse.x) : 0), y = ky || (touch.id !== null ? touch.y : mouse.on ? ease(mouse.y, 0.25) : 0);
-    return [x, y, keys.has("call") || mouse.down || touch.call];
+    return [x, y, keys.has("call") || mouse.down || touch.call || leaving];
   }
 
   // ---- Words ----
@@ -91,26 +93,47 @@ async function open() {
     cover(); screens.pause({ resume, home: title });
   }
   function resume() { sound.start(); show(); }
-  function show() { screens.hide(); $("hud").hidden = false; $("callButton").hidden = !coarse; left = 0; mode = "fly"; }
+  function show() { screens.hide(); $("hud").hidden = false; $("callButton").hidden = !coarse || core.night.state === INSIDE; left = 0; mode = "fly"; }
   function begin() {
     sound.start(); letGo(); mouse.on = false;
     const n = core.start(nights++ === 0 && asked ? asked : 1 + Math.floor(Math.random() * 4e9), level);
     was = { ...n }; look = null; told = new Set(); nextPup = 12; pupAt = -9; nextHoot = 6; hoots = -9; storm.clear();
-    $("pupFood").hidden = level < 2; $("need").hidden = level > 1;
+    leaving = false; $("barn").className = ""; $("hud").classList.remove("nursing");
+    $("need").style.left = core.mark + "%"; showFeeds(n);
     show();
     $("say").classList.remove("on");
     tip("start", coarse ? "Drag to steer. Tap Ping to see." : "Mouse to steer. Space to ping.", 6);
   }
+  const showFeeds = n => { const needs = core.feeds(n.level); $("feeds").innerHTML = drops(needs, n.feeds); $("feeds").setAttribute("aria-label", `Fed ${n.feeds} of ${needs}`); };
+  // She lands, the pup drinks, and she rests until the player is ready to leave.
+  function land(n, fed) {
+    letGo(); leaving = false; $("say").classList.remove("on"); $("callButton").hidden = true;
+    const needs = core.feeds(n.level), barn = $("barn");
+    $("barnDrops").innerHTML = drops(needs, was.feeds);
+    $("barnText").textContent = fed ? n.feeds >= needs ? "Your pup is full" : "Your pup is drinking" : "Not enough milk yet";
+    barn.className = "on"; $("hud").classList.add("nursing");
+    showFeeds(n);
+    if (fed) { sound.pup(0, 1); void barn.offsetWidth; barn.querySelectorAll(".drop")[n.feeds - 1].classList.add("full"); }
+  }
+  function rested(n) {
+    const needs = core.feeds(n.level);
+    $("barn").classList.add("ready");
+    $("barnText").textContent = n.feeds ? `Fed ${n.feeds} of ${needs}. Hunt for more.` : "Fill your energy to the mark.";
+  }
+  function launch() {
+    leaving = false; look = null; $("barn").className = ""; $("hud").classList.remove("nursing"); $("callButton").hidden = !coarse;
+    nextPup = Math.max(nextPup, was.time + 8);
+  }
   function finish(n) {
     letGo(); mode = "done"; storm.clear(); paint(n, 0, 0);
-    const fed = n.state === HOME && (n.level === 1 ? n.energy >= FED : n.pup >= PUP_NEEDS);
+    const needs = core.feeds(n.level), fed = n.state === HOME && n.feeds >= needs;
     let head, text, label = "Try again";
-    if (n.state === HOME) sound.home(); else sound.lost();
+    if (fed) sound.home(); else sound.lost();
     if (fed && n.level < core.lastLevel) {
       [head, text, label] = ["Your pup is full", "It grows heavier each night.", "Next night"];
       level = n.level + 1; reached = Math.max(level, reached); keep("furthest", reached);
     } else if (fed) [head, text, label] = ["Your pup flew!", "One pup a year, and yours made it.", "Fly again"];
-    else if (n.state === HOME) [head, text] = ["Your pup is still hungry", n.level === 1 ? "Fill your energy past the mark." : n.feeds < 2 ? "Come home twice each night." : "Eat more before each visit."];
+    else if (n.state === HOME) [head, text] = ["Your pup is still hungry", n.feeds ? `Fed ${n.feeds} of ${needs}. Eat faster.` : "Fill your energy to the mark, then fly home."];
     else if (n.state === SPENT) [head, text] = ["Too tired to fly", "Eat sooner, and ping softly."];
     else if (n.state === DAYLIGHT) [head, text] = ["A hawk caught you", "Be home before sunrise."];
     else if (n.state === CAUGHT) [head, text] = ["The owl caught you", "Turn hard when it dives."];
@@ -126,6 +149,9 @@ async function open() {
   // ---- What happened since the last step ----
   const side = (n, x, z) => ((x - n.x) * -n.fz + (z - n.z) * n.fx) / Math.max(1, Math.hypot(x - n.x, z - n.z));
   function react(n) {
+    if (n.state === INSIDE && was.state === OUT) land(n, n.feeds > was.feeds);
+    if (n.state === INSIDE && n.rest < 0 && was.rest >= 0) rested(n);
+    if (n.state === OUT && was.state === INSIDE) launch();
     if (n.quiet > was.quiet) sound.quiet(n.buzz);
     if (n.loud > was.loud) {
       const c = core.call((n.loud - 1) % LOUD_SLOTS), loudness = (c[6] - 16) / 34;
@@ -145,16 +171,7 @@ async function open() {
     if (n.warned > was.warned) { sound.flutter(n.turn * 0.5); tip("warned", "It heard you. Ping again"); }
     if (n.bumps > was.bumps) { sound.bump(); tip("bump", "Bumps cost energy", 3); }
     if (n.energy < 15 && was.energy >= 15) say("Almost out of energy", 4);
-    if (n.time > core.length - LATE && was.time <= core.length - LATE) say("Sunrise is close. Go home", 6);
-    if (n.feeds > was.feeds && n.state === 0) {
-      sound.home(); look = null;
-      const got = Math.round(n.pup - was.pup);
-      say(got > 5 ? "Pup fed. Hunt again" : "No milk yet. Go and eat", 4);
-    }
-    if (n.level > 1) {
-      if (n.feeds === 0 && n.energy >= 55 && n.time > 35 && n.time < core.length - LATE) once("visit", "You have milk. Feed your pup", 5);
-      if (n.pup < 18 && was.pup >= 18) say("Your pup is very hungry", 4);
-    }
+    if (n.time > core.length - LATE && was.time <= core.length - LATE) say("Sunrise is close", 5);
     if (n.rain > 0.15 && was.rain <= 0.15) say("Rain. Echoes are shorter", 4);
     if (n.rain < 0.15 && was.rain >= 0.15) say("The rain is passing", 3);
     if (storm.step(n.time, n.rain, Math.atan2(n.fx, n.fz))) tip("storm", "Count to the thunder: 3 seconds is 1 km", 5);
@@ -164,7 +181,7 @@ async function open() {
     if (n.strikes > was.strikes) { sound.bump(); say("Wing torn. One more kills you", 4); }
     else if (n.dodged > was.dodged) say(Math.hypot(n.homeX - n.x, n.homeZ - n.z) < 20 ? "Safe near the barn" : "It missed!", 2.5);
     if (n.owl === PERCHED && n.time > nextHoot) { nextHoot = n.time + 24; hoots = n.time; const far = Math.hypot(n.owlX - n.x, n.owlZ - n.z); sound.hoot(side(n, n.owlX, n.owlZ), clamp(1 - far / 150, 0.2, 1)); once("hoot", "An owl is watching", 4); }
-    if (n.level === 1 && n.energy >= FED && was.energy < FED) once("full", "Enough milk. Go home", 5);
+    if (n.energy >= core.mark && was.energy < core.mark) once("full" + n.feeds, "Enough milk. Fly home", 5);
     if (n.time >= nextPup) {
       const far = Math.hypot(n.homeX - n.x, n.homeZ - n.z);
       nextPup = n.time + (n.time > core.length - LATE ? 4 : 8); pupAt = n.time;
@@ -240,12 +257,11 @@ async function open() {
     const cost = n.charge > 0 ? core.cost(Math.max(0.1, n.charge)) : 0;
     $("energy").style.width = Math.max(0, n.energy - cost) + "%";
     $("cost").style.left = Math.max(0, n.energy - cost) + "%"; $("cost").style.width = Math.min(cost, n.energy) + "%";
-    $("energyGauge").classList.toggle("low", n.energy < 15);
+    $("energyGauge").classList.toggle("low", n.energy < 15); $("energyGauge").classList.toggle("ready", n.energy >= core.mark);
     $("moon").style.left = Math.min(1, n.time / core.length) * 100 + "%";
     const late = n.time > core.length - LATE;
     $("sky").classList.toggle("late", late);
-    meter("energyGauge", n.energy); meter("sky", n.time / core.length * 100); if (n.level > 1) meter("pupFood", n.pup);
-    if (n.level > 1) { $("pupFull").style.width = n.pup + "%"; $("pupFood").classList.toggle("low", n.pup < 18); }
+    meter("energyGauge", n.energy); meter("sky", n.time / core.length * 100);
     sound.weather(n.rain, Math.hypot(n.windX, n.windZ) / 1.5, clamp(1 - (core.length - n.time) / LATE, 0, 1), n.y);
     const ring = $("lock"), prey = core.locked();
     if (prey) {
@@ -277,9 +293,9 @@ async function open() {
     if (mode === "fly") {
       left += dt;
       const [x, y, call] = steering();
-      while (left >= DT && n.state === 0) { core.step(x, y, call, 1); left -= DT; react(n); }
+      while (left >= DT && (n.state === OUT || n.state === INSIDE)) { core.step(x, y, call, 1); left -= DT; react(n); }
       paint(n, DT - left, dt); hud(n);
-      if (n.state !== 0) finish(n);
+      if (n.state !== OUT && n.state !== INSIDE) finish(n);
     } else if (mode === "title") paint(n, 0, dt);
     requestAnimationFrame(frame);
   }

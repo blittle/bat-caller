@@ -162,12 +162,16 @@ test "steering right turns her right" {
 test "the way home ends the night, and so does staying out" {
     let g = Game.new(5)
     g.quiet_air()
+    g.night.energy = 90.0
+    g.night.away = 1
     g.night.time = 20.0
     g.night.x = g.night.home_x
     g.night.y = g.night.home_y
     g.night.z = g.night.home_z + 4.0
     g.night.fz = -1.0
     g.run(30, 0.0, 0.0, false)
+    assert g.night.state == INSIDE
+    g.run(200, 0.0, 0.0, false)
     assert g.night.state == HOME
     let late = Game.new(5)
     late.quiet_air()
@@ -336,7 +340,7 @@ test "left alone she settles to an easy height, follows insects up, and rises to
     h.night.z = h.night.home_z + 26.0
     h.night.fz = -1.0
     h.run(420, 0.0, 0.0, false)
-    assert h.night.state == HOME
+    assert h.night.state == INSIDE
 }
 
 test "she leans around a tree in her way" {
@@ -349,7 +353,7 @@ test "she leans around a tree in her way" {
     assert g.night.z > g.trees[0].z
 }
 
-test "the first night is calm, and later nights add the pup, weather and owl" {
+test "the first night is calm, and later nights add weather and the owl" {
     for level in 1..=5 {
         let g = Game.on(6, level.to_u32())
         let wet: f64 = 0.0
@@ -362,7 +366,6 @@ test "the first night is calm, and later nights add the pup, weather and owl" {
         }
         assert (wet > 0.9) == (level == 3 || level == 5)
         assert (g.night.owl != NO_OWL) == (level >= 4)
-        assert (g.night.pup < PUP_START) == (level >= 2)
     }
     let g = Game.new(1)
     assert !begin(mut g.night, mut g.trees, mut g.insects, mut g.calls, 1, 0)
@@ -380,28 +383,57 @@ fn Game.visit(mut g: Game, time: f64) {
     g.run(1, 0.0, 0.0, false)
 }
 
-test "a visit halfway feeds the pup and sends her out again, and one late visit is not enough" {
-    let g = Game.on(5, 2)
-    g.quiet_air()
-    g.night.energy = 90.0
-    g.night.pup = 20.0
-    g.visit(100.0)
-    assert g.night.state == OUT && g.night.feeds == 1 && g.night.fz == 1.0
-    assert g.night.pup > 64.0 && g.night.energy < 64.0 && g.night.energy > 62.0
-    g.run(5, 0.0, 0.0, false)
-    assert g.night.feeds == 1
-    g.night.energy = 90.0
-    g.visit(190.0)
-    assert g.night.state == HOME && g.night.pup > PUP_NEEDS
-    for level in 2..=5 { assert PUP_START - pup_hunger(level.to_u32()) * (NIGHT - LATE) + PUP_DRINKS < PUP_NEEDS }
+test "each trip home with enough milk is one feed, and the last one wins the night at any hour" {
+    for level in 1..=5 {
+        let g = Game.on(5, level.to_u32())
+        g.quiet_air()
+        let needs = feeds_needed(level.to_u32())
+        for feed in 1..=needs {
+            g.night.energy = FULL
+            g.visit(40.0)
+            assert g.night.state == INSIDE && g.night.feeds == feed
+            // Even from full, one hunt never pays for two feeds.
+            assert g.night.energy > 50.0 && g.night.energy < MILK_MARK
+            g.run(200, 0.0, 0.0, false)
+            if feed < needs {
+                assert g.night.state == INSIDE
+                g.run(1, 0.0, 0.0, true)
+                assert g.night.state == OUT && g.night.fz == 1.0
+                g.run(5, 0.0, 0.0, false)
+                assert g.night.feeds == feed && g.night.state == OUT
+            }
+        }
+        assert g.night.state == HOME
+    }
 }
 
-test "she never gives milk she can't spare" {
-    let g = Game.on(5, 2)
+test "the night waits while she is in the barn, and she leaves only on a fresh press" {
+    let g = Game.on(5, 4)
     g.quiet_air()
-    g.night.energy = 15.0
+    g.night.energy = 90.0
     g.visit(100.0)
-    assert g.night.pup < PUP_START && g.night.energy > 14.9
+    let time = g.night.time
+    let energy = g.night.energy
+    // Still holding from the way in.
+    g.run(600, 0.0, 0.0, true)
+    assert g.night.state == INSIDE
+    g.run(600, 0.0, 0.0, false)
+    assert g.night.state == INSIDE && g.night.time == time && g.night.energy == energy
+    g.run(1, 0.0, 0.0, true)
+    assert g.night.state == OUT
+}
+
+test "without enough milk she keeps it, and only near sunrise does coming home end the night" {
+    let g = Game.on(5, 1)
+    g.quiet_air()
+    g.night.energy = MILK_MARK - 1.0
+    g.visit(150.0)
+    g.run(200, 0.0, 0.0, false)
+    assert g.night.state == INSIDE && g.night.feeds == 0 && g.night.energy > MILK_MARK - 1.1
+    g.run(1, 0.0, 0.0, true)
+    g.visit(NIGHT - SHUT + 1.0)
+    g.run(200, 0.0, 0.0, false)
+    assert g.night.state == HOME && g.night.feeds == 0
 }
 
 test "wind pushes her, and rain shortens echoes and costs energy" {

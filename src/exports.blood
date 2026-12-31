@@ -50,6 +50,13 @@ pub fn last_level() -> u32 { LAST_LEVEL }
 @export("ground_at")
 pub fn ground_at(x: f64, z: f64) -> f64 { ground(x, z) }
 
+@export("night_feeds")
+pub fn night_feeds(level: u32) -> u32 { feeds_needed(level) }
+
+/// The energy at which she has milk to give.
+@export("milk_mark")
+pub fn milk_mark() -> f64 { MILK_MARK }
+
 /// Energy a loud call would cost at this loudness.
 @export("call_cost")
 pub fn call_cost(loudness: f64) -> f64 { loud_cost(loudness) }

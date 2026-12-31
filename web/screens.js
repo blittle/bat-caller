@@ -3,6 +3,9 @@
 const $ = id => document.getElementById(id);
 
 const svg = body => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+const DROP = "M12 2.5c4 5 6.5 8.3 6.5 12a6.5 6.5 0 0 1-13 0c0-3.7 2.5-7 6.5-12z";
+/** One drop for each feed the night needs. The first `full` of them are filled. */
+export const drops = (needs, full) => Array.from({ length: needs }, (_, i) => `<svg class="drop${i < full ? " full" : ""}" viewBox="0 0 24 24" aria-hidden="true"><path d="${DROP}"/><path class="milk" d="${DROP}"/></svg>`).join("");
 export const ICONS = {
   gear: svg('<path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/>'),
   book: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/>'),
@@ -12,7 +15,7 @@ export const ICONS = {
 
 // What each night adds. The rules for them are in src/weather.blood and src/owl.blood.
 export const NIGHTS = [
-  ["Calm", "Eat well. Be home before sunrise."],
+  ["Calm", "Fill your energy to the mark, then fly home."],
   ["Hungry pup", "Feed your pup twice before sunrise."],
   ["Rain", "Eat before the rain. Feed your pup twice."],
   ["The owl", "When it dives, turn hard. Feed your pup twice."],

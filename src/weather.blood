@@ -4,23 +4,16 @@ namespace batcaller
 
 pub const LAST_LEVEL: u32 = 5
 
-/// Night 2 onward the pup is bigger, and needs milk partway through the night too.
-pub fn has_pup(level: u32) -> bool { level >= 2 }
 pub fn has_weather(level: u32) -> bool { level == 3 || level == 5 }
 pub fn has_owl(level: u32) -> bool { level >= 4 }
 
-/// The pup's fullness, out of 100.
-pub const PUP_START: f64 = 50.0
-/// How full it must be when she comes home for the day.
-pub const PUP_NEEDS: f64 = 60.0
-/// The most milk she can give in one visit, so one visit at the end is never enough.
-pub const PUP_DRINKS: f64 = 45.0
-/// Energy she spends for each point of the pup's fullness.
-pub const MILK_COST: f64 = 0.6
-/// She never gives so much that she can't fly.
-pub const SHE_KEEPS: f64 = 20.0
+/// She has milk to give once her energy reaches this.
+pub const MILK_MARK: f64 = 65.0
+/// Energy one feed takes. Even from full she must hunt again before the next.
+pub const MILK_COST: f64 = 36.0
 
-pub fn pup_hunger(level: u32) -> f64 { if has_pup(level) { 0.24 + 0.02 * level.to_f64() } else { 0.0 } }
+/// How many feeds win the night.
+pub fn feeds_needed(level: u32) -> u32 { if level <= 1 { 1 } else { 2 } }
 
 fn shower(t: f64, from: f64, to: f64) -> f64 { smooth((t - from) / 6.0) * smooth((to - t) / 6.0) }
 
@@ -45,12 +38,44 @@ pub fn change_weather(mut n: Night) {
 /// Rain hides echoes.
 pub fn Night.clear(n: Night) -> f64 { 1.0 - 0.3 * n.rain }
 
-/// Give milk. Returns how much the pup drank.
-pub fn nurse(mut n: Night) -> f64 {
-    let spare = std.f64.max(0.0, (n.energy - SHE_KEEPS) / MILK_COST)
-    let milk = std.f64.min(PUP_DRINKS, std.f64.min(100.0 - n.pup, spare))
-    n.pup += milk
-    n.energy -= milk * MILK_COST
-    n.feeds += 1
-    milk
+/// Come in through the hatch, and feed the pup if she has the milk. The night waits while she is inside.
+pub fn come_in(mut n: Night) {
+    let milk = n.energy >= MILK_MARK
+    if milk {
+        n.energy -= MILK_COST
+        n.feeds += 1
+    }
+    n.state = INSIDE
+    n.rest = if milk { 3.0 } else { 1.2 }
+    n.away = 0
+    n.target = 0
+    n.charge = 0.0
+}
+
+/// One tick in the barn. The last feed wins the night, and near sunrise she stays in. Otherwise she leaves on a fresh press.
+pub fn stay_in(mut n: Night, hold: bool) {
+    if n.rest > 0.0 {
+        n.rest = std.f64.max(0.0, n.rest - DT)
+        return
+    }
+    if n.feeds >= feeds_needed(n.level) || n.time > NIGHT - SHUT {
+        n.state = HOME
+        return
+    }
+    if !hold {
+        n.rest = -1.0
+        return
+    }
+    if n.rest < 0.0 {
+        n.state = OUT
+        n.rest = 0.0
+        n.x = n.home_x
+        n.y = n.home_y
+        n.z = n.home_z + 1.0
+        n.fx = 0.0
+        n.fz = 1.0
+        n.climb = 0.0
+        n.turn = 0.0
+        n.speed = CRUISE * 0.4
+    }
 }

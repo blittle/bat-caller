@@ -2,9 +2,9 @@
 // The layout is documented beside each struct in src/*.blood.
 export const NIGHT_F = ["x", "y", "z", "fx", "fz", "climb", "turn", "speed", "energy", "charge", "stun", "time", "homeX", "homeY", "homeZ", "called"];
 export const NIGHT_U = ["state", "rng", "loud", "quiet", "midges", "moths", "warned", "bumps", "wait", "buzz"];
-const MORE_F = ["skim", "rain", "windX", "windZ", "pup", "owlX", "owlY", "owlZ", "owlVx", "owlVy", "owlVz", "owlTime"];
+const MORE_F = ["skim", "rain", "windX", "windZ", "rest", "owlX", "owlY", "owlZ", "owlVx", "owlVy", "owlVz", "owlTime"];
 const MORE_U = ["level", "owl", "perch", "strikes", "dodged", "feeds", "away", "target"];
-export const OUT = 0, HOME = 1, SPENT = 2, DAYLIGHT = 3, CAUGHT = 4;
+export const OUT = 0, HOME = 1, SPENT = 2, DAYLIGHT = 3, CAUGHT = 4, INSIDE = 5;
 export const PERCHED = 1, DIVING = 2, LEAVING = 3, HAWK = 4;
 export const MIDGE = 0, MOTH = 1, LOUD_SLOTS = 6;
 const SIZES = { night: 312, tree: 48, insect: 160, call: 64 };
@@ -32,7 +32,7 @@ export async function loadCore(bytes) {
   };
   return {
     night: n, length: core.night_length(), lastLevel: core.last_level(), maxCalls: C, maxInsects: I,
-    ground: core.ground_at, cost: core.call_cost,
+    ground: core.ground_at, feeds: core.night_feeds, mark: core.milk_mark(), cost: core.call_cost,
     start(seed, level = 1) { if (!core.night_start(night, trees, T, insects, I, calls, C, seed, level)) throw new Error("could not start"); return read(); },
     step(steer, lift, hold, ticks) { core.night_step(night, trees, T, insects, I, calls, C, steer, lift, hold ? 1 : 0, ticks); return read(); },
     hash: () => BigInt.asUintN(64, core.night_hash(night, insects, I)),

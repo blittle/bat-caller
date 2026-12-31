@@ -15,8 +15,10 @@ pub const SPENT: u32 = 2
 pub const DAYLIGHT: u32 = 3
 /// Taken by the owl.
 pub const CAUGHT: u32 = 4
-/// From this long before sunrise, coming home ends the night.
-pub const LATE: f64 = 50.0
+/// In the barn with her pup.
+pub const INSIDE: u32 = 5
+/// From this long before sunrise, coming home ends the night, fed or not.
+pub const SHUT: f64 = 15.0
 
 pub const FULL: f64 = 100.0
 pub const START_ENERGY: f64 = 45.0
@@ -100,7 +102,7 @@ pub struct Night {
     rain: f64 // from 0 to 1
     wind_x: f64
     wind_z: f64
-    pup: f64 // how full the pup is, from 0 to 100
+    rest: f64 // seconds left to nurse in the barn, or below 0 once she is ready to leave
     owl_x: f64
     owl_y: f64
     owl_z: f64
@@ -140,7 +142,7 @@ pub fn Night.empty() -> Night {
         home_x: BARN_X, home_y: BARN_BASE + 7.4, home_z: BARN_Z + BARN_HALF_LENGTH + 0.4, called: 0.0
         state: OUT, rng: 1, loud: 0, quiet: 0, midges: 0, moths: 0, warned: 0, bumps: 0
         wait: 0, buzz: 0, version: 1, seed: 0, skim: 0.0
-        rain: 0.0, wind_x: 0.0, wind_z: 0.0, pup: PUP_START
+        rain: 0.0, wind_x: 0.0, wind_z: 0.0, rest: 0.0
         owl_x: 0.0, owl_y: 0.0, owl_z: 0.0, owl_vx: 0.0, owl_vy: 0.0, owl_vz: 0.0, owl_time: 0.0
         level: 1, owl: NO_OWL, perch: 0, strikes: 0, dodged: 0, feeds: 0, away: 0, target: 0, lock_until: 0.0
     }
@@ -401,12 +403,12 @@ fn limit(v: f64) -> f64 {
 
 /// Advance one tick. `steer` is right and `lift` is up, both from -1 to 1. Holding draws up a loud call.
 pub fn fly(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call], steer: f64, lift: f64, hold: bool) {
+    if n.state == INSIDE { stay_in(mut n, hold) }
     if n.state != OUT { return }
     n.time += DT
     change_weather(mut n)
     // Wet fur and wings make flying harder work.
     n.energy -= FLYING_COST * (1.0 + 0.6 * n.rain) * DT
-    n.pup = std.f64.max(0.0, n.pup - pup_hunger(n.level) * DT)
 
     let right = if n.stun > 0.0 { 0.0 } else { limit(steer) }
     let up = if n.stun > 0.0 { 0.0 } else { limit(lift) }
@@ -505,27 +507,9 @@ pub fn fly(mut n: Night, trees: [Tree], mut insects: [Insect], mut calls: [Call]
     let hz = n.z - n.home_z
     let home = hx * hx + hy * hy + hz * hz
     if home > 100.0 { n.away = 1 }
-    if n.time > 15.0 && home < HOME_REACH * HOME_REACH {
-        if !has_pup(n.level) {
-            n.state = HOME
-            return
-        }
-        if n.away == 1 {
-            nurse(mut n)
-            if n.time > NIGHT - LATE {
-                n.state = HOME
-                return
-            }
-            // Fed for now, so out through the hatch again.
-            n.away = 0
-            n.x = n.home_x
-            n.y = n.home_y
-            n.z = n.home_z + 1.0
-            n.fx = 0.0
-            n.fz = 1.0
-            n.climb = 0.0
-            n.turn = 0.0
-        }
+    if n.time > 15.0 && n.away == 1 && home < HOME_REACH * HOME_REACH {
+        come_in(mut n)
+        return
     }
     hawk_hunts(mut n)
 }

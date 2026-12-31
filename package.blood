@@ -2,5 +2,5 @@ Package {
     name: "batcaller"
     version: "0.1.0"
     toolchain: "0.0.26"
-    ffi: Ffi { symbols: ["night_bytes", "tree_bytes", "insect_bytes", "call_bytes", "max_trees", "max_insects", "max_calls", "night_length", "last_level", "night_start", "night_step", "night_hash", "ground_at", "call_cost"] }
+    ffi: Ffi { symbols: ["night_bytes", "tree_bytes", "insect_bytes", "call_bytes", "max_trees", "max_insects", "max_calls", "night_length", "last_level", "night_start", "night_step", "night_hash", "ground_at", "call_cost", "night_feeds", "milk_mark"] }
 }

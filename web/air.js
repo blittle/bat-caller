@@ -65,7 +65,7 @@ void main() { float r = length(st) * 1.5, a = exp(-pow((r - 1.0) / (0.05 + 0.10 
 
 export function openAir(gl, corners, light) {
   const sprite = program(gl, SPRITE_VS, SPRITE_FS), drop = program(gl, RAIN_VS, RAIN_FS), ring = program(gl, RING_VS, RING_FS);
-  const MOST = 160, data = new Float32Array(MOST * 8), buf = buffer(gl, data, gl.DYNAMIC_DRAW); let count = 0;
+  const MOST = 256, data = new Float32Array(MOST * 8), buf = buffer(gl, data, gl.DYNAMIC_DRAW); let count = 0;
   const sprites = vao(gl, () => { gl.bindBuffer(gl.ARRAY_BUFFER, corners); attr(gl, 0, 2, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, buf); attr(gl, 1, 4, 32, 0, 1); attr(gl, 2, 4, 32, 16, 1); });
   const DROPS = light ? 3500 : 9000, seeds = buffer(gl, new Float32Array(DROPS * 4).map(() => Math.random()));
   const drops = vao(gl, () => { gl.bindBuffer(gl.ARRAY_BUFFER, corners); attr(gl, 0, 2, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, seeds); attr(gl, 1, 4, 0, 0, 1); });

@@ -6,9 +6,9 @@ pub const MOTH: u32 = 1
 pub const GONE: u32 = 0
 pub const FLYING: u32 = 1
 
-pub const MIDGES: u64 = 64
-pub const MOTHS: u64 = 16
-pub const MAX_INSECTS: u64 = 80
+pub const MIDGES: u64 = 160
+pub const MOTHS: u64 = 40
+pub const MAX_INSECTS: u64 = 200
 const PER_SWARM: u64 = 8
 /// Swarms break up and form somewhere else this often, so no spot feeds her all night.
 const SWARM_LASTS: f64 = 50.0

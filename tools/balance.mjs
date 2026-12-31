@@ -2,7 +2,7 @@
 // Fly whole nights with scripted bats. They know only what echoes showed them, where home is,
 // and trees within reach of a quiet call.
 import { readFileSync } from "node:fs";
-import { loadCore, HOME, SPENT, CAUGHT, DIVING, MOTH } from "../web/core.js";
+import { loadCore, HOME, SPENT, CAUGHT, INSIDE, DIVING, MOTH } from "../web/core.js";
 
 const core = await loadCore(readFileSync(new URL("../web/bat.wasm", import.meta.url)));
 const NIGHTS = +(process.argv[2] ?? 40);
@@ -12,11 +12,12 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 function fly(seed, bat) {
   let n = core.start(seed, LEVEL), hold = 0, next = 0, low = 100, goal = null, ate = 0, meals = 0, first = null, gap = 0, held = [0, 0], again = 0, dodge = 0;
   const trees = core.trees();
-  while (n.state === 0) {
+  while (n.state === 0 || n.state === INSIDE) {
+    if (n.state === INSIDE) { goal = null; core.step(0, 0, false, 1); n = core.step(0, 0, true, 1); continue; }
     let want = null;
     const home = Math.hypot(n.x - n.homeX, n.z - n.homeZ);
-    // The second night and later, bring milk home once partway through.
-    const visit = LEVEL > 1 && n.feeds === 0 && ((n.time > 55 && n.energy > 62) || n.time > 100);
+    // With milk to give, and a little to spare for the trip, go home.
+    const visit = n.energy > core.mark + 4;
     if (!visit && n.time + home / 5 + 14 <= core.length) goal = null;
     if (visit || n.time + home / 5 + 14 > core.length) {
       // Line up in front of the barn before going in.
@@ -77,7 +78,7 @@ const bats = {
 for (const [name, bat] of Object.entries(bats)) {
   if (process.argv[3] && !process.argv[3].split(",").includes(String(Object.keys(bats).indexOf(name)))) continue;
   const r = Array.from({ length: NIGHTS }, (_, i) => fly(i + 1, bat));
-  const won = r.filter(n => n.state === HOME && (LEVEL === 1 ? n.energy >= 70 : n.pup >= 60)).length;
+  const won = r.filter(n => n.state === HOME && n.feeds >= core.feeds(LEVEL)).length;
   const mean = k => (r.reduce((a, n) => a + n[k], 0) / NIGHTS).toFixed(1);
-  console.log(`${name}: won ${won}, home ${r.filter(n => n.state === HOME).length}/${NIGHTS}, spent ${r.filter(n => n.state === SPENT).length}, caught ${r.filter(n => n.state === CAUGHT).length}, struck ${mean("strikes")}, dodged ${mean("dodged")}, feeds ${mean("feeds")}, pup ${mean("pup")}, energy ${mean("energy")}, low ${mean("low")}, first meal ${mean("first")}s, longest wait ${mean("gap")}s, midges ${mean("midges")}, moths ${mean("moths")}, warned ${mean("warned")}, bumps ${mean("bumps")}, loud ${mean("loud")}`);
+  console.log(`${name}: won ${won}, home ${r.filter(n => n.state === HOME).length}/${NIGHTS}, spent ${r.filter(n => n.state === SPENT).length}, caught ${r.filter(n => n.state === CAUGHT).length}, struck ${mean("strikes")}, dodged ${mean("dodged")}, feeds ${mean("feeds")}, time ${mean("time")}s, energy ${mean("energy")}, low ${mean("low")}, first meal ${mean("first")}s, longest wait ${mean("gap")}s, midges ${mean("midges")}, moths ${mean("moths")}, warned ${mean("warned")}, bumps ${mean("bumps")}, loud ${mean("loud")}`);
 }
